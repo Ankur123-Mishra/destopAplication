@@ -49,6 +49,10 @@ import {
   normalizeClassNameForDisplay,
   resolveClassNameForIdCard,
 } from "../utils/studentClassName";
+import {
+  formatDateDMY,
+  formatToDDMMYYYYDot,
+} from "../utils/formatDate";
 
 // A4 size (mm). Preview and print show as many cards per page as fit on one A4.
 
@@ -325,7 +329,12 @@ function mergeExtraFieldsFromStudent(student) {
   fill("phone", student.phone ?? student.mobile);
   fill("mobile", student.mobile ?? student.phone);
   fill("email", student.email);
-  fill("dateOfBirth", student.dateOfBirth ?? student.dob ?? student.birthDate);
+  fill(
+    "dateOfBirth",
+    formatToDDMMYYYYDot(
+      student.dateOfBirth ?? student.dob ?? student.birthDate,
+    ) || student.dateOfBirth || student.dob || student.birthDate,
+  );
   fill("gender", student.gender);
   fill("bloodGroup", student.bloodGroup);
   fill("house", student.house);
@@ -879,49 +888,6 @@ const VirtualizedSavedIdStudentRow = React.memo(function VirtualizedSavedIdStude
     </div>
   );
 });
-
-function formatDateDMY(input) {
-  if (!input) return "";
-  if (input instanceof Date && !Number.isNaN(input.getTime())) {
-    const dd = String(input.getDate()).padStart(2, "0");
-    const mm = String(input.getMonth() + 1).padStart(2, "0");
-    const yy = String(input.getFullYear());
-    return `${dd}/${mm}/${yy}`;
-  }
-  const s = String(input).trim();
-  if (!s) return "";
-  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (m) return `${m[3]}/${m[2]}/${m[1]}`;
-  const m2 = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
-  if (m2) {
-    const dd = String(m2[1]).padStart(2, "0");
-    const mm = String(m2[2]).padStart(2, "0");
-    return `${dd}/${mm}/${m2[3]}`;
-  }
-  return s;
-}
-
-function formatToDDMMYYYYDot(input) {
-  if (!input) return "";
-  if (input instanceof Date && !Number.isNaN(input.getTime())) {
-    const dd = String(input.getDate()).padStart(2, "0");
-    const mm = String(input.getMonth() + 1).padStart(2, "0");
-    const yy = String(input.getFullYear());
-    return `${dd}.${mm}.${yy}`;
-  }
-  const s = String(input).trim();
-  if (!s) return "";
-  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (m) return `${m[3]}.${m[2]}.${m[1]}`;
-  const m2 = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
-  if (m2) {
-    const dd = String(m2[1]).padStart(2, "0");
-    const mm = String(m2[2]).padStart(2, "0");
-    return `${dd}.${mm}.${m2[3]}`;
-  }
-  if (s.includes("T")) return s.split("T")[0].replace(/-/g, ".");
-  return s;
-}
 
 function convertToMm(value, unit) {
   const numValue = parseFloat(value);
@@ -3177,6 +3143,97 @@ function pdfExportRasterConcurrency(
               : 4;
 }
 
+/**
+ * Save PDF bytes via Electron, File System Access, or browser download.
+ * When `directSave` is set (bulk class-folder export), skips the folder picker.
+ */
+async function savePdfExportBytes({
+  pdfBytes,
+  safeSub,
+  emitProgress,
+  abortFn,
+  directSave = null,
+}) {
+  const el =
+    typeof window !== "undefined" && window.electron ? window.electron : null;
+  const bytes =
+    pdfBytes instanceof Uint8Array ? pdfBytes : new Uint8Array(pdfBytes);
+  const subName =
+    String(directSave?.subfolderName || safeSub)
+      .replace(/[<>:"/\\|?*\x00-\x1f]/g, "_")
+      .trim()
+      .slice(0, 120) || "id-cards";
+  const fileName = `${subName}.pdf`;
+
+  if (directSave?.parentFolderPath && el?.savePdfExportFile) {
+    emitProgress?.({ label: "Writing PDF file…", current: 0, total: 1 });
+    if (abortFn?.()) throw new ExportCancelledError();
+    const result = await el.savePdfExportFile({
+      parentFolderPath: directSave.parentFolderPath,
+      subfolderName: subName,
+      filename: fileName,
+      dataBytes: bytes,
+    });
+    if (!result?.success) {
+      throw new Error(result?.error || "Could not save PDF file.");
+    }
+    if (!directSave.skipOpenFolder && el.openFolder) {
+      await el.openFolder(directSave.parentFolderPath);
+    }
+    return;
+  }
+
+  if (directSave?.webParentDirHandle?.getDirectoryHandle) {
+    emitProgress?.({ label: "Writing PDF file…", current: 0, total: 1 });
+    if (abortFn?.()) throw new ExportCancelledError();
+    const sub = await directSave.webParentDirHandle.getDirectoryHandle(
+      subName,
+      { create: true },
+    );
+    const fh = await sub.getFileHandle(fileName, { create: true });
+    const w = await fh.createWritable();
+    await w.write(bytes);
+    await w.close();
+    return;
+  }
+
+  if (
+    el?.selectOutputFolder &&
+    el?.savePdfExportFile &&
+    typeof el.selectOutputFolder === "function" &&
+    typeof el.savePdfExportFile === "function"
+  ) {
+    emitProgress?.({
+      label: "Choose folder to save PDF…",
+      current: 0,
+      total: 1,
+    });
+    const pick = await el.selectOutputFolder();
+    if (abortFn?.()) throw new ExportCancelledError();
+    if (!pick?.success || !pick?.folderPath) return;
+    emitProgress?.({ label: "Writing PDF file…", current: 0, total: 1 });
+    const result = await el.savePdfExportFile({
+      parentFolderPath: pick.folderPath,
+      subfolderName: safeSub,
+      filename: `${safeSub}.pdf`,
+      dataBytes: bytes,
+    });
+    if (!result?.success) {
+      throw new Error(result?.error || "Could not save PDF file.");
+    }
+    if (el.openFolder) await el.openFolder(pick.folderPath);
+    return;
+  }
+
+  const blob = new Blob([bytes], { type: "application/pdf" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${safeSub}.pdf`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 /** Legacy PDF path: parallel page rasterization then one write (used when fast mode flag is off). */
 async function exportPreviewPdfLegacyParallelAssembly({
   pageElements,
@@ -3188,6 +3245,7 @@ async function exportPreviewPdfLegacyParallelAssembly({
   spreadDataExportContext,
   emitProgress,
   abortFn,
+  directSave = null,
 }) {
   const pageCount = pageElements.length;
   const { cards, cardsPerPage, layout } = spreadDataExportContext || {};
@@ -3196,8 +3254,6 @@ async function exportPreviewPdfLegacyParallelAssembly({
       .replace(/[<>:"/\\|?*\x00-\x1f]/g, "_")
       .trim()
       .slice(0, 120) || "id-cards";
-  const el =
-    typeof window !== "undefined" && window.electron ? window.electron : null;
   const rasterCaptureConcurrency = pdfExportRasterConcurrency(
     pageElements,
     pageCount,
@@ -3280,31 +3336,13 @@ async function exportPreviewPdfLegacyParallelAssembly({
       "FAST",
     );
   }
-  if (
-    el?.selectOutputFolder &&
-    el?.savePdfExportFile &&
-    typeof el.selectOutputFolder === "function" &&
-    typeof el.savePdfExportFile === "function"
-  ) {
-    emitProgress({ label: "Choose folder to save PDF…", current: 0, total: 1 });
-    const pick = await el.selectOutputFolder();
-    if (abortFn()) throw new ExportCancelledError();
-    if (!pick?.success || !pick?.folderPath) return;
-    emitProgress({ label: "Writing PDF file…", current: 0, total: 1 });
-    const pdfBytes = pdf.output("arraybuffer");
-    const result = await el.savePdfExportFile({
-      parentFolderPath: pick.folderPath,
-      subfolderName: safeSub,
-      filename: `${safeSub}.pdf`,
-      dataBytes: new Uint8Array(pdfBytes),
-    });
-    if (!result?.success) {
-      throw new Error(result?.error || "Could not save PDF file.");
-    }
-    if (el.openFolder) await el.openFolder(pick.folderPath);
-    return;
-  }
-  pdf.save(`${safeSub}.pdf`);
+  await savePdfExportBytes({
+    pdfBytes: pdf.output("arraybuffer"),
+    safeSub,
+    emitProgress,
+    abortFn,
+    directSave,
+  });
 }
 
 /**
@@ -3321,6 +3359,7 @@ async function exportPreviewPdfFromPreview(
   shouldAbort = null,
   fastBulkCapture = false,
   spreadDataExportContext = null,
+  directSave = null,
 ) {
   if (!pageElements?.length) return;
   const abortFn = typeof shouldAbort === "function" ? shouldAbort : () => false;
@@ -3363,12 +3402,16 @@ async function exportPreviewPdfFromPreview(
     !isLargeSheetForNativePrint;
 
   let nativePdfBytes = null;
+  const canSaveNativePdf =
+    Boolean(directSave?.parentFolderPath) ||
+    Boolean(directSave?.webParentDirHandle) ||
+    (el?.selectOutputFolder && el?.savePdfExportFile);
   if (
     mayTryElectronNativePrint &&
     canUseElectronPrintToPdf() &&
     el?.printToPdf &&
-    el?.selectOutputFolder &&
-    el?.savePdfExportFile
+    el?.savePdfExportFile &&
+    canSaveNativePdf
   ) {
     document.body.classList.add("id-preview-pdf-export");
     try {
@@ -3396,21 +3439,13 @@ async function exportPreviewPdfFromPreview(
   }
 
   if (nativePdfBytes) {
-    emitProgress({ label: "Choose folder to save PDF…", current: 0, total: 1 });
-    const pick = await el.selectOutputFolder();
-    if (abortFn()) throw new ExportCancelledError();
-    if (!pick?.success || !pick?.folderPath) return;
-    emitProgress({ label: "Writing PDF file…", current: 0, total: 1 });
-    const result = await el.savePdfExportFile({
-      parentFolderPath: pick.folderPath,
-      subfolderName: safeSub,
-      filename: `${safeSub}.pdf`,
-      dataBytes: nativePdfBytes,
+    await savePdfExportBytes({
+      pdfBytes: nativePdfBytes,
+      safeSub,
+      emitProgress,
+      abortFn,
+      directSave,
     });
-    if (!result?.success) {
-      throw new Error(result?.error || "Could not save PDF file.");
-    }
-    if (el.openFolder) await el.openFolder(pick.folderPath);
     return;
   }
 
@@ -3425,6 +3460,7 @@ async function exportPreviewPdfFromPreview(
       spreadDataExportContext,
       emitProgress,
       abortFn,
+      directSave,
     });
     return;
   }
@@ -3526,31 +3562,13 @@ async function exportPreviewPdfFromPreview(
     );
   }
 
-  if (
-    el?.selectOutputFolder &&
-    el?.savePdfExportFile &&
-    typeof el.selectOutputFolder === "function" &&
-    typeof el.savePdfExportFile === "function"
-  ) {
-    emitProgress({ label: "Choose folder to save PDF…", current: 0, total: 1 });
-    const pick = await el.selectOutputFolder();
-    if (abortFn()) throw new ExportCancelledError();
-    if (!pick?.success || !pick?.folderPath) return;
-    emitProgress({ label: "Writing PDF file…", current: 0, total: 1 });
-    const pdfBytes = pdf.output("arraybuffer");
-    const result = await el.savePdfExportFile({
-      parentFolderPath: pick.folderPath,
-      subfolderName: safeSub,
-      filename: `${safeSub}.pdf`,
-      dataBytes: new Uint8Array(pdfBytes),
-    });
-    if (!result?.success) {
-      throw new Error(result?.error || "Could not save PDF file.");
-    }
-    if (el.openFolder) await el.openFolder(pick.folderPath);
-    return;
-  }
-  pdf.save(`${safeSub}.pdf`);
+  await savePdfExportBytes({
+    pdfBytes: pdf.output("arraybuffer"),
+    safeSub,
+    emitProgress,
+    abortFn,
+    directSave,
+  });
 }
 
 export default function SavedIdCardsList({
@@ -3608,6 +3626,11 @@ export default function SavedIdCardsList({
   /** JPEG only: 'both' (class preview) | 'single' | 'pages' (see-all preview); cleared after export */
   const [jpegExportMode, setJpegExportMode] = useState(null);
   const [seeAllJpegDialogOpen, setSeeAllJpegDialogOpen] = useState(false);
+  /** Page-size picker shown before Create class folders → folder location. */
+  const [classFolderPageSizeDialogOpen, setClassFolderPageSizeDialogOpen] =
+    useState(false);
+  const [classFolderExportPageSizeMode, setClassFolderExportPageSizeMode] =
+    useState("a4");
   const [exporting, setExporting] = useState(false);
   /** { label: string, current: number, total: number } | null */
   const [exportProgress, setExportProgress] = useState(null);
@@ -3818,13 +3841,13 @@ export default function SavedIdCardsList({
   const [loadingClasses, setLoadingClasses] = useState(false);
   const [errorClasses, setErrorClasses] = useState("");
   const [creatingClassFolders, setCreatingClassFolders] = useState(false);
-  /** Bulk export: create class folders + page JPEGs for every class (classes list screen). */
+  /** Bulk export: create class folders + PDFs for every class (classes list screen). */
   const [bulkClassFolderPagesExport, setBulkClassFolderPagesExport] =
     useState(null);
   const bulkClassFolderPagesExportRef = useRef(null);
   const [bulkExportClassPayload, setBulkExportClassPayload] = useState(null);
   const bulkExportClassPayloadRef = useRef(null);
-  /** Bumped when each class folder export starts — stale capture runs must not write JPEGs. */
+  /** Bumped when each class folder export starts — stale capture runs must not write PDFs. */
   const bulkClassExportSessionRef = useRef(0);
   const [selectedSchool, setSelectedSchool] = useState(null);
 
@@ -5208,8 +5231,12 @@ export default function SavedIdCardsList({
           : "") ||
         "",
       address: student.address ?? "",
-      dateOfBirth:
-        student.dateOfBirth ?? student.birthDate ?? student.dob ?? undefined,
+      dateOfBirth: (() => {
+        const raw =
+          student.dateOfBirth ?? student.birthDate ?? student.dob ?? undefined;
+        if (raw == null || raw === "") return undefined;
+        return formatDateDMY(raw) || undefined;
+      })(),
       phone: student.mobile ?? student.phone ?? undefined,
       email: student.email ?? undefined,
       extraFields,
@@ -6139,16 +6166,57 @@ export default function SavedIdCardsList({
               current: 0,
               total: 1,
             });
+            const bulkFolderExport = bulkClassFolderPagesExportRef.current;
+            let directSave = null;
+            if (bulkFolderExport) {
+              const bulkPayload = bulkExportClassPayloadRef.current;
+              const bulkItem =
+                bulkFolderExport.items[bulkFolderExport.currentIndex];
+              const payloadClassId =
+                bulkPayload?.classObj?._id ?? bulkPayload?.classObj?.id;
+              if (
+                bulkPayload?.exportSession !==
+                  bulkClassExportSessionRef.current ||
+                !bulkItem ||
+                String(bulkItem.classId ?? "") !== String(payloadClassId ?? "")
+              ) {
+                continue;
+              }
+              if (bulkFolderExport.parentFolderPath && bulkItem?.folderName) {
+                directSave = {
+                  parentFolderPath: bulkFolderExport.parentFolderPath,
+                  subfolderName: bulkItem.folderName,
+                  skipOpenFolder: true,
+                };
+              } else if (
+                bulkFolderExport.webParentDirHandle &&
+                bulkItem?.folderName
+              ) {
+                directSave = {
+                  webParentDirHandle: bulkFolderExport.webParentDirHandle,
+                  subfolderName: bulkItem.folderName,
+                  skipOpenFolder: true,
+                };
+              } else {
+                throw new Error(
+                  "Could not resolve class folder for PDF export.",
+                );
+              }
+            }
             await exportPreviewPdfFromPreview(
               Array.from(nodes),
               pageWidthMm,
               pageHeightMm,
-              subfolderName,
+              bulkFolderExport
+                ? bulkFolderExport.items[bulkFolderExport.currentIndex]
+                    ?.folderName || subfolderName
+                : subfolderName,
               previewPageBackgroundColor,
               onProg,
               isAborted,
               fastBulkPreviewExport,
               pageExportContext,
+              directSave,
             );
             progressThrottle?.flush();
             captured = true;
@@ -6482,7 +6550,7 @@ export default function SavedIdCardsList({
                   void window.electron.openFolder(openPath);
                 }
                 window.alert(
-                  `Created ${bulkFolderExport.items.length} class folder(s) and exported page JPEGs for ${nextExported} class(es).${
+                  `Created ${bulkFolderExport.items.length} class folder(s) and exported PDFs for ${nextExported} class(es).${
                     nextSkipped > 0
                       ? ` Skipped ${nextSkipped} class(es) with no exportable ID cards.`
                       : ""
@@ -6658,7 +6726,32 @@ export default function SavedIdCardsList({
     }
   };
 
-  const handleCreateClassFolders = async () => {
+  const handleCreateClassFolders = () => {
+    if (
+      creatingClassFolders ||
+      loadingClasses ||
+      classes.length === 0 ||
+      classFolderPageSizeDialogOpen
+    ) {
+      return;
+    }
+    setClassFolderExportPageSizeMode(
+      pageSizeMode === "custom" ? "a4" : pageSizeMode || "a4",
+    );
+    setClassFolderPageSizeDialogOpen(true);
+  };
+
+  const applyClassFolderExportPageSize = (modeKey) => {
+    const key = PAGE_PRESET_MM[modeKey] ? modeKey : "a4";
+    const preset = PAGE_PRESET_MM[key] || PAGE_PRESET_MM.a4;
+    setPageSizeMode(key);
+    setCustomPageWidthMm(clampPageMm(preset.w, A4_WIDTH_MM));
+    setCustomPageHeightMm(clampPageMm(preset.h, A4_HEIGHT_MM));
+    setCustomPageWidthInput(String(mmToUnit(preset.w, pageSizeUnit)));
+    setCustomPageHeightInput(String(mmToUnit(preset.h, pageSizeUnit)));
+  };
+
+  const startCreateClassFoldersAfterPageSize = async () => {
     if (creatingClassFolders || loadingClasses || classes.length === 0) return;
 
     const folderNames = getClassFolderNames(classes);
@@ -6666,6 +6759,9 @@ export default function SavedIdCardsList({
       window.alert("No classes found to create folders.");
       return;
     }
+
+    applyClassFolderExportPageSize(classFolderExportPageSizeMode);
+    setClassFolderPageSizeDialogOpen(false);
 
     const bulkItems = classes.map((cls, index) => ({
       classId: cls._id || cls.id,
@@ -6813,13 +6909,13 @@ export default function SavedIdCardsList({
         setSelectedClass(item.classObj);
         setCardsToPrint([]);
         setShowPreviewView(true);
-        setJpegExportMode("pages");
+        setJpegExportMode(null);
         setExportProgress({
-          label: `Exporting ${item.folderName} (${bulk.currentIndex + 1}/${bulk.items.length})…`,
+          label: `Exporting PDF ${item.folderName} (${bulk.currentIndex + 1}/${bulk.items.length})…`,
           current: bulk.currentIndex,
           total: bulk.items.length,
         });
-        setPendingExportFormat("jpg");
+        setPendingExportFormat("pdf");
       } catch (e) {
         if (cancelled) return;
         console.error(e);
@@ -6835,7 +6931,7 @@ export default function SavedIdCardsList({
           setExportProgress(null);
           window.alert(
             e?.message ||
-              "Could not export all class page JPEGs. Some classes may be missing files.",
+              "Could not export all class PDFs. Some classes may be missing files.",
           );
         } else {
           setBulkClassFolderPagesExport(nextState);
@@ -7500,6 +7596,7 @@ export default function SavedIdCardsList({
           onClick={handleCreateClassFolders}
           disabled={
             creatingClassFolders ||
+            classFolderPageSizeDialogOpen ||
             loadingClasses ||
             classes.length === 0 ||
             exporting
@@ -7508,7 +7605,7 @@ export default function SavedIdCardsList({
         >
           {creatingClassFolders
             ? bulkClassFolderPagesExport
-              ? `Exporting pages (${Math.min(
+              ? `Exporting PDFs (${Math.min(
                   bulkClassFolderPagesExport.currentIndex + 1,
                   bulkClassFolderPagesExport.items.length,
                 )}/${bulkClassFolderPagesExport.items.length})…`
@@ -7516,6 +7613,119 @@ export default function SavedIdCardsList({
             : "Create class folders"}
         </button>
       </div>
+      {classFolderPageSizeDialogOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="class-folder-page-size-title"
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 10080,
+            background: "rgba(0,0,0,0.65)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 16,
+          }}
+          onClick={() => {
+            if (!creatingClassFolders) setClassFolderPageSizeDialogOpen(false);
+          }}
+        >
+          <div
+            style={{
+              background: "#2a2a2a",
+              borderRadius: 12,
+              padding: "22px 24px",
+              maxWidth: 440,
+              width: "100%",
+              border: "1px solid rgba(255,255,255,0.15)",
+              boxShadow: "0 12px 40px rgba(0,0,0,0.5)",
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3
+              id="class-folder-page-size-title"
+              style={{ margin: "0 0 8px", color: "#fff", fontSize: "1.1rem" }}
+            >
+              Select page size
+            </h3>
+            <p
+              style={{
+                margin: "0 0 16px",
+                color: "rgba(255,255,255,0.82)",
+                fontSize: 14,
+                lineHeight: 1.45,
+              }}
+            >
+              Choose the PDF page size for each class folder. Next you will pick
+              where to create the folders.
+            </p>
+            <label
+              htmlFor="class-folder-page-size-select"
+              style={{
+                display: "block",
+                color: "rgba(255,255,255,0.85)",
+                marginBottom: 8,
+                fontSize: 13,
+              }}
+            >
+              Page size
+            </label>
+            <select
+              id="class-folder-page-size-select"
+              value={classFolderExportPageSizeMode}
+              onChange={(e) => setClassFolderExportPageSizeMode(e.target.value)}
+              style={{
+                width: "100%",
+                padding: "10px 12px",
+                borderRadius: 8,
+                border: "1px solid rgba(255,255,255,0.2)",
+                background: "#1f1f1f",
+                color: "#fff",
+                marginBottom: 18,
+              }}
+            >
+              <option value="c1">{`C1 [08.0" × 12.0"]`}</option>
+              <option value="c2">{`C2 [12.0" × 18.0"]`}</option>
+              <option value="c3">{`C3 [04.0" × 06.0"]`}</option>
+              <option value="a3">{`A3 [11.7" × 16.5"]`}</option>
+              <option value="a4">{`A4 [08.3" × 11.7"]`}</option>
+              <option value="a5">{`A5 [05.8" × 08.3"]`}</option>
+              <option value="p1">{`P1 [08.5" × 14.0"]`}</option>
+            </select>
+            <div
+              style={{
+                display: "flex",
+                gap: 10,
+                justifyContent: "flex-end",
+                flexWrap: "wrap",
+              }}
+            >
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={creatingClassFolders}
+                onClick={() => setClassFolderPageSizeDialogOpen(false)}
+                style={{ padding: "10px 14px" }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={creatingClassFolders || loadingClasses}
+                onClick={() => {
+                  void startCreateClassFoldersAfterPageSize();
+                }}
+                style={{ padding: "10px 14px" }}
+              >
+                Continue
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {deferredClassListSearchQuery.trim() ? (
         <>
           {(loadingClassListSearchRoster ||

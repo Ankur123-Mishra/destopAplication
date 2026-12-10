@@ -12,6 +12,7 @@ import {
   normalizeColorCodeBasename,
   getStudentColorCodeImageUrl,
 } from '../utils/imageUpload';
+import { normalizeDobValue } from '../utils/formatDate';
 
 export { sortStudentsByExcelRowOrder };
 
@@ -366,7 +367,7 @@ export async function createStudent(payload) {
   const rollNoVal = String(rollNo ?? "").trim();
   const uniqueCodeVal = String(uniqueCode ?? "").trim();
   const explicitStudentId = String(explicitStudentIdIn ?? "").trim();
-  const dobVal = String(dob ?? dateOfBirth ?? "").trim();
+  const dobVal = normalizeDobValue(dob ?? dateOfBirth ?? "");
 
   const student = {
     id: nanoid(),
@@ -594,7 +595,8 @@ export async function bulkUploadStudentsXls(schoolId, file, options = {}) {
       try {
         if (typeof onUploadProgress === 'function') onUploadProgress(40);
         const data = new Uint8Array(e.target.result);
-        const workbook = XLSX.read(data, { type: 'array' });
+        // cellDates: true → Excel date cells become JS Date (not serials like 44856)
+        const workbook = XLSX.read(data, { type: 'array', cellDates: true });
         const sheetName = workbook.SheetNames[0];
         const worksheet = workbook.Sheets[sheetName];
         const json = XLSX.utils.sheet_to_json(worksheet, { defval: "" });
@@ -807,7 +809,9 @@ export async function bulkUploadStudentsXls(schoolId, file, options = {}) {
             /** ID-card “Student ID” — only when the sheet has a Student Id column (not S.No / Roll / Reg). */
             studentId: explicitStudentId || '',
             photoNo,
-            dateOfBirth: getCol(row, 'DOB', 'Dob', 'BirthDate', 'Birth Date', 'Date of Birth'),
+            dateOfBirth: normalizeDobValue(
+              getCol(row, 'DOB', 'Dob', 'BirthDate', 'Birth Date', 'Date of Birth'),
+            ),
             phone: getCol(
               row,
               'Mobile',

@@ -24,7 +24,11 @@ import {
   uploadStudentColorCodeImage,
   deletePhotographerSchool as deleteOfflineSchool,
 } from '../api/dashboard';
-import { isSchoolPendingSync } from '../utils/syncManager';
+import {
+  isSchoolPendingSync,
+  markLocalSchoolPendingByMongoId,
+  reconcileOfflineSyncStatusWithOnline,
+} from '../utils/syncManager';
 
 import {
   getDashboard as getOnlineDashboard,
@@ -122,6 +126,15 @@ export default function Dashboard() {
       setLoading(!cached);
       setError('');
       try {
+        // Online delete leaves local Dexie as "synced" — reconcile before offline list render.
+        if (viewMode === 'offline' && user?.id !== 'offline-user') {
+          try {
+            await reconcileOfflineSyncStatusWithOnline();
+          } catch {
+            // Ignore reconcile failures; still show local list.
+          }
+        }
+
         const fetchDash = viewMode === 'online' ? getOnlineDashboard() : getOfflineDashboard();
         const fetchSchools = viewMode === 'online' ? getOnlineSchools() : getOfflineSchools();
 
@@ -155,7 +168,7 @@ export default function Dashboard() {
     }
     load();
     return () => { cancelled = true; };
-  }, [viewMode]);
+  }, [viewMode, user?.id]);
 
   useEffect(() => {
     if (!createModalOpen) return undefined;
@@ -309,6 +322,13 @@ export default function Dashboard() {
   };
 
   const refreshDashboardData = async (mode = viewMode) => {
+    if (mode === 'offline' && user?.id !== 'offline-user') {
+      try {
+        await reconcileOfflineSyncStatusWithOnline();
+      } catch {
+        // Keep refresh resilient if online check fails.
+      }
+    }
     const fetchDash = mode === 'online' ? getOnlineDashboard() : getOfflineDashboard();
     const fetchSchools = mode === 'online' ? getOnlineSchools() : getOfflineSchools();
     const [dashboardRes, schoolsRes] = await Promise.all([fetchDash, fetchSchools]);
@@ -356,19 +376,37 @@ export default function Dashboard() {
     try {
       if (viewMode === 'online') {
         await deleteOnlineSchool(id);
+        // Keep offline copy, but mark it unsynced so UI shows "Sync Data".
+        try {
+          await markLocalSchoolPendingByMongoId(id);
+        } catch {
+          // Online delete already succeeded; local flag update is best-effort.
+        }
+        try {
+          sessionStorage.removeItem(makeCacheKey('offline'));
+        } catch {
+          // ignore
+        }
       } else {
         await deleteOfflineSchool(id);
       }
-      setSchools((prev) => prev.filter((s) => s._id !== id && s.id !== id));
+      const remainingSchools = schools.filter((s) => s._id !== id && s.id !== id);
+      setSchools(remainingSchools);
       const dash =
         viewMode === 'online' ? await getOnlineDashboard() : await getOfflineDashboard();
-      setStats({
+      const nextStats = {
         assignedSchools: dash.assignedSchools ?? 0,
         totalStudents: dash.totalStudents ?? 0,
         photoPending: dash.photoPending ?? 0,
         photoUploaded: dash.photoUploaded ?? 0,
         correctionRequired: dash.correctionsFromSchool ?? 0,
         deliveryPending: dash.deliveryPending ?? 0,
+      };
+      setStats(nextStats);
+      writeCache(viewMode, {
+        stats: nextStats,
+        schools: remainingSchools,
+        cachedAt: Date.now(),
       });
     } catch (err) {
       setError(err?.message || 'Failed to delete school');

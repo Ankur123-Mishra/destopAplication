@@ -193,6 +193,7 @@ const [cropMode, setCropMode] = useState('manual');
 const autoBatchStartedRef = useRef(false);
 const autoCropCancelledRef = useRef(false);
 const lastCropSyncPreviewRef = useRef(null);
+const previewImageRef = useRef(previewImage);
 const cropRef = useRef(crop);
 const displayedImageSizeRef = useRef(displayedImageSize);
 const fixedOutputSizePxRef = useRef(fixedOutputSizePx);
@@ -200,6 +201,7 @@ const imageNaturalSizeRef = useRef(imageNaturalSize);
 const shapeDimMaskId = `sdm-${useId().replace(/:/g, '')}`;
 
 cropRef.current = crop;
+previewImageRef.current = previewImage;
 displayedImageSizeRef.current = displayedImageSize;
 fixedOutputSizePxRef.current = fixedOutputSizePx;
 imageNaturalSizeRef.current = imageNaturalSize;
@@ -392,8 +394,9 @@ setCrop(next);
 const applyCropBoxSize = useCallback((prevCrop, width, height) => {
 const w = Math.min(100, Math.max(0.5, width));
 const h = Math.min(100, Math.max(0.5, height));
-const cx = prevCrop.x + prevCrop.width / 2;
-const cy = prevCrop.y + prevCrop.height / 2;
+const prev = prevCrop || { x: 0, y: 0, width: w, height: h };
+const cx = (Number(prev.x) || 0) + (Number(prev.width) || w) / 2;
+const cy = (Number(prev.y) || 0) + (Number(prev.height) || h) / 2;
 let x = cx - w / 2;
 let y = cy - h / 2;
 x = Math.max(0, Math.min(x, 100 - w));
@@ -401,27 +404,49 @@ y = Math.max(0, Math.min(y, 100 - h));
 return { unit: '%', width: w, height: h, x, y };
 }, []);
 
-const syncCropBoxToFixedOutputSize = useCallback((nextSizePx, naturalOverride) => {
-const natW = naturalOverride?.width ?? imageNaturalSizeRef.current?.width ?? 0;
-const natH = naturalOverride?.height ?? imageNaturalSizeRef.current?.height ?? 0;
-if (!natW || !natH) return;
+/** Percent crop for fixed output pixels on a specific natural image size. */
+const buildFixedOutputPercentCrop = useCallback((natW, natH, nextSizePx, positionCrop) => {
+if (!natW || !natH) return null;
 const widthPx = Number(nextSizePx?.width);
 const heightPx = Number(nextSizePx?.height);
-if (!Number.isFinite(widthPx) || !Number.isFinite(heightPx) || widthPx <= 0 || heightPx <= 0) return;
+if (!Number.isFinite(widthPx) || !Number.isFinite(heightPx) || widthPx <= 0 || heightPx <= 0) {
+return null;
+}
 
 let widthPct = (widthPx / natW) * 100;
 let heightPct = (heightPx / natH) * 100;
-if (!Number.isFinite(widthPct) || !Number.isFinite(heightPct) || widthPct <= 0 || heightPct <= 0) return;
+if (!Number.isFinite(widthPct) || !Number.isFinite(heightPct) || widthPct <= 0 || heightPct <= 0) {
+return null;
+}
 
-// Keep requested ratio and fit inside image bounds.
 const fitScale = Math.min(100 / widthPct, 100 / heightPct, 1);
 widthPct *= fitScale;
 heightPct *= fitScale;
+return applyCropBoxSize(positionCrop, widthPct, heightPct);
+}, [applyCropBoxSize]);
 
-const nextCrop = applyCropBoxSize(cropRef.current, widthPct, heightPct);
+const loadImageNaturalSize = useCallback((imagePath) => new Promise((resolve, reject) => {
+if (!imagePath) {
+reject(new Error('Missing image path'));
+return;
+}
+const img = new Image();
+img.onload = () => {
+resolve({ width: img.naturalWidth, height: img.naturalHeight });
+};
+img.onerror = () => reject(new Error(`Failed to load image: ${imagePath}`));
+img.src = imagePath.startsWith('file://') ? imagePath : `file://${imagePath}`;
+}), []);
+
+const syncCropBoxToFixedOutputSize = useCallback((nextSizePx, naturalOverride) => {
+const natW = naturalOverride?.width ?? imageNaturalSizeRef.current?.width ?? 0;
+const natH = naturalOverride?.height ?? imageNaturalSizeRef.current?.height ?? 0;
+const nextCrop = buildFixedOutputPercentCrop(natW, natH, nextSizePx, cropRef.current);
+if (!nextCrop) return false;
 setCrop(nextCrop);
 setCompletedCrop(nextCrop);
-}, [applyCropBoxSize]);
+return true;
+}, [buildFixedOutputPercentCrop]);
 
 const normalizeFilePathKey = (value) =>
 (value || '').replace(/^file:\/+/, '').replace(/\\/g, '/').toLowerCase();
@@ -433,44 +458,37 @@ const previewKey = normalizeFilePathKey(preview);
 return srcKey === previewKey || srcKey.endsWith(previewKey) || previewKey.endsWith(srcKey);
 }, []);
 
-const syncCropBoxForCurrentPreview = useCallback(() => {
-if (!fixedOutputSizePxRef.current?.width || !fixedOutputSizePxRef.current?.height) return;
-if (!previewImage) return;
-const el = imgRef.current;
-if (!el?.naturalWidth || !el?.naturalHeight || !imgElementMatchesPreview(el, previewImage)) return;
+/** Recalculate % crop from fixed output px for this image's natural size (required when sizes differ). */
+const applyFixedOutputCropForImage = useCallback((el, previewOverride) => {
+const preview = previewOverride ?? previewImageRef.current;
+if (!preview) return false;
+if (!fixedOutputSizePxRef.current?.width || !fixedOutputSizePxRef.current?.height) return false;
+if (!el?.naturalWidth || !el?.naturalHeight) return false;
+if (!imgElementMatchesPreview(el, preview)) return false;
+
 const nat = { width: el.naturalWidth, height: el.naturalHeight };
 imageNaturalSizeRef.current = nat;
 setImageNaturalSize(nat);
-syncCropBoxToFixedOutputSize(fixedOutputSizePxRef.current, nat);
-lastCropSyncPreviewRef.current = previewImage;
-}, [previewImage, syncCropBoxToFixedOutputSize, imgElementMatchesPreview]);
+// Display box must match this image before aspect/crop math, or mixed sizes look wrong.
+updateDisplayedImageSize();
 
-React.useEffect(() => {
-if (step !== STEPS.DEFINE_CROP) return;
-lastCropSyncPreviewRef.current = null;
-}, [previewImage, step]);
+const synced = syncCropBoxToFixedOutputSize(fixedOutputSizePxRef.current, nat);
+if (synced) {
+lastCropSyncPreviewRef.current = preview;
+}
+return synced;
+}, [imgElementMatchesPreview, syncCropBoxToFixedOutputSize, updateDisplayedImageSize]);
 
 useLayoutEffect(() => {
 if (step !== STEPS.DEFINE_CROP || !previewImage) return;
 if (lastCropSyncPreviewRef.current === previewImage) return;
-syncCropBoxForCurrentPreview();
-}, [step, previewImage, syncCropBoxForCurrentPreview]);
-
-useLayoutEffect(() => {
-if (step !== STEPS.DEFINE_CROP || !previewImage) return;
 const el = imgRef.current;
-if (
-el &&
-el.complete &&
-el.naturalWidth > 0 &&
-el.naturalHeight > 0 &&
-imgElementMatchesPreview(el, previewImage)
-) {
-const nat = { width: el.naturalWidth, height: el.naturalHeight };
-imageNaturalSizeRef.current = nat;
-setImageNaturalSize(nat);
+if (!el) return;
+// Cached/preloaded images may not fire onLoad reliably — sync as soon as the element is ready.
+if (el.complete && el.naturalWidth > 0 && el.naturalHeight > 0) {
+applyFixedOutputCropForImage(el, previewImage);
 }
-}, [previewImage, step, imgElementMatchesPreview]);
+}, [step, previewImage, applyFixedOutputCropForImage]);
 
 const handleCropDragStart = useCallback(() => {
 const outW = fixedOutputSizePxRef.current?.width;
@@ -756,12 +774,16 @@ if (images.length === 0) return;
 
 autoBatchStartedRef.current = true;
 
-const cropSnapshot = {
+const positionTemplate = {
 unit: '%',
 width: completedCrop.width,
 height: completedCrop.height,
 x: completedCrop.x,
 y: completedCrop.y
+};
+const outputSizeSnapshot = {
+width: fixedOutputSizePx.width,
+height: fixedOutputSizePx.height
 };
 
 setCroppedImages([]);
@@ -787,12 +809,19 @@ if (imagePath) {
 setPreviewImage(`file://${imagePath}`);
 }
 
+// Recompute % crop per image — same % is wrong when natural sizes differ.
 // eslint-disable-next-line no-await-in-loop
-await saveCroppedImageAtIndex(i, cropSnapshot);
+const nat = await loadImageNaturalSize(imagePath);
+const cropForImage =
+buildFixedOutputPercentCrop(nat.width, nat.height, outputSizeSnapshot, positionTemplate) ||
+positionTemplate;
+
+// eslint-disable-next-line no-await-in-loop
+await saveCroppedImageAtIndex(i, cropForImage);
 
 setCroppedImages((prev) => {
 const next = [...prev];
-next[i] = { imagePath: images[i], crop: cropSnapshot };
+next[i] = { imagePath: images[i], crop: cropForImage };
 return next;
 });
 const doneCount = i + 1;
@@ -821,7 +850,9 @@ fixedOutputSizePx.width,
 fixedOutputSizePx.height,
 images,
 selectedFrame?.id,
-previewImage
+previewImage,
+loadImageNaturalSize,
+buildFixedOutputPercentCrop
 ]);
 
 const handleNextImage = async () => {
@@ -850,12 +881,15 @@ setCurrentImageIndex(nextIndex);
 
 const nextImagePath = images[nextIndex];
 const imageUrl = `file://${nextImagePath}`;
+// Force crop % resync for the next image's natural size (same % is wrong when sizes differ).
+lastCropSyncPreviewRef.current = null;
 setPreviewImage(imageUrl);
 
 if (updatedCroppedImages[nextIndex]) {
 setCrop(updatedCroppedImages[nextIndex].crop);
 setCompletedCrop(updatedCroppedImages[nextIndex].crop);
 } else {
+// Keep only position intent; size is recomputed from fixedOutputSizePx on image ready.
 const newCrop = {
 unit: '%',
 width: cropSnapshot.width,
@@ -880,6 +914,7 @@ setCurrentImageIndex(prevIndex);
 
 const prevImagePath = images[prevIndex];
 const imageUrl = `file://${prevImagePath}`;
+lastCropSyncPreviewRef.current = null;
 setPreviewImage(imageUrl);
 
 if (croppedImages[prevIndex]) {
@@ -896,6 +931,7 @@ setCurrentImageIndex(nextIndex);
 
 const nextImagePath = images[nextIndex];
 const imageUrl = `file://${nextImagePath}`;
+lastCropSyncPreviewRef.current = null;
 setPreviewImage(imageUrl);
 
 if (croppedImages[nextIndex]) {
@@ -1468,6 +1504,7 @@ position: 'relative'
 }}>
 <div style={{ flex: '1 1 auto', minWidth: 0, textAlign: 'center' }}>
 <ReactCrop
+key={`crop-${previewImage}`}
 crop={crop}
 onChange={(_, percentCrop) => handleCropChange(_, percentCrop)}
 onComplete={handleCropComplete}
@@ -1489,6 +1526,7 @@ lineHeight: 0
 }}
 >
 <img
+key={previewImage}
 ref={imgRef}
 src={previewImage}
 alt="Preview"
@@ -1496,21 +1534,8 @@ fetchPriority="high"
 loading="eager"
 style={{ width: 'auto', maxWidth: '95vw', maxHeight: '74vh', display: 'block', margin: '0 auto' }}
 onLoad={(e) => {
-const nat = {
-width: e.target.naturalWidth,
-height: e.target.naturalHeight
-};
-imageNaturalSizeRef.current = nat;
-setImageNaturalSize(nat);
 updateDisplayedImageSize();
-if (
-fixedOutputSizePxRef.current?.width > 0 &&
-fixedOutputSizePxRef.current?.height > 0 &&
-imgElementMatchesPreview(e.target, previewImage)
-) {
-syncCropBoxToFixedOutputSize(fixedOutputSizePxRef.current, nat);
-lastCropSyncPreviewRef.current = previewImage;
-}
+applyFixedOutputCropForImage(e.target, previewImageRef.current);
 }}
 onError={(e) => {
 console.error('Image load error');

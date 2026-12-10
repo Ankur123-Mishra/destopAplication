@@ -108,7 +108,63 @@ function appendRemainingTopLevelFields(row, student) {
 }
 
 export function isSchoolPendingSync(school) {
-  return Boolean(school && school.syncStatus !== 'synced' && !school.mongoId);
+  if (!school) return false;
+  // Pending if never synced, or remote copy is gone (mongoId cleared / missing).
+  return school.syncStatus !== 'synced' || !school.mongoId;
+}
+
+/** Clear local sync markers so the project shows "Sync Data" again. */
+export async function markLocalSchoolPendingResync(school) {
+  if (!school) return null;
+  const localId = school.id || school._id;
+  if (!localId) return null;
+  const patch = {
+    syncStatus: 'pending',
+    mongoId: null,
+    lastSyncedAt: null,
+  };
+  await db.schools.update(localId, patch);
+  return { ...school, ...patch };
+}
+
+/** Find local school by its previously synced online (mongo) id and mark it pending. */
+export async function markLocalSchoolPendingByMongoId(mongoId) {
+  if (!mongoId) return null;
+  const mongoKey = String(mongoId);
+  const local = await db.schools.filter((s) => String(s.mongoId || '') === mongoKey).first();
+  if (!local) return null;
+  return markLocalSchoolPendingResync(local);
+}
+
+/**
+ * If a project was deleted online, local Dexie still has syncStatus=synced.
+ * Reconcile so those projects show "Sync Data" instead of "Synced".
+ */
+export async function reconcileOfflineSyncStatusWithOnline() {
+  let onlineSchools = [];
+  try {
+    const res = await net.getAssignedSchools();
+    onlineSchools = Array.isArray(res?.schools) ? res.schools : [];
+  } catch {
+    // No network / auth — leave local sync flags unchanged.
+    return { updated: 0 };
+  }
+
+  const onlineIds = new Set(
+    onlineSchools
+      .map((s) => String(s?._id || s?.id || '').trim())
+      .filter(Boolean),
+  );
+
+  const localSchools = await db.schools.toArray();
+  let updated = 0;
+  for (const school of localSchools) {
+    const mongoId = school.mongoId != null ? String(school.mongoId).trim() : '';
+    if (!mongoId || onlineIds.has(mongoId)) continue;
+    await markLocalSchoolPendingResync(school);
+    updated += 1;
+  }
+  return { updated };
 }
 
 export async function syncSingleSchool(localSchoolId, onProgress) {

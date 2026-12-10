@@ -13,6 +13,7 @@ import {
   getTextTypographyStyle,
   fontFamilyCssForElement,
 } from "./idCardTextTypography";
+import { formatDateDMY } from "./formatDate";
 
 /** When true, per-card export prefers this renderer (capture remains fallback). */
 export const USE_DATA_EXPORT_RENDERER_PRIMARY = true;
@@ -211,27 +212,6 @@ export function resolveCanvasDataFieldForExport(data, fieldKey, label) {
   };
   const keys = aliasGroups[fieldKey] || [fieldKey];
   return tryKeys(keys);
-}
-
-function formatDateDMY(input) {
-  if (!input) return "";
-  if (input instanceof Date && !Number.isNaN(input.getTime())) {
-    const dd = String(input.getDate()).padStart(2, "0");
-    const mm = String(input.getMonth() + 1).padStart(2, "0");
-    const yy = String(input.getFullYear());
-    return `${dd}/${mm}/${yy}`;
-  }
-  const s = String(input).trim();
-  if (!s) return "";
-  const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (iso) return `${iso[3]}/${iso[2]}/${iso[1]}`;
-  const dmy = s.match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})$/);
-  if (dmy) {
-    const dd = String(dmy[1]).padStart(2, "0");
-    const mm = String(dmy[2]).padStart(2, "0");
-    return `${dd}/${mm}/${dmy[3]}`;
-  }
-  return s;
 }
 
 function buildRendererData(card) {
