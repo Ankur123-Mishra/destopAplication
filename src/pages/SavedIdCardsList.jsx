@@ -49,6 +49,10 @@ import {
   normalizeClassNameForDisplay,
   resolveClassNameForIdCard,
 } from "../utils/studentClassName";
+import {
+  formatDateDMY,
+  formatToDDMMYYYYDot,
+} from "../utils/formatDate";
 
 // A4 size (mm). Preview and print show as many cards per page as fit on one A4.
 
@@ -325,7 +329,12 @@ function mergeExtraFieldsFromStudent(student) {
   fill("phone", student.phone ?? student.mobile);
   fill("mobile", student.mobile ?? student.phone);
   fill("email", student.email);
-  fill("dateOfBirth", student.dateOfBirth ?? student.dob ?? student.birthDate);
+  fill(
+    "dateOfBirth",
+    formatToDDMMYYYYDot(
+      student.dateOfBirth ?? student.dob ?? student.birthDate,
+    ) || student.dateOfBirth || student.dob || student.birthDate,
+  );
   fill("gender", student.gender);
   fill("bloodGroup", student.bloodGroup);
   fill("house", student.house);
@@ -340,10 +349,10 @@ function mergeExtraFieldsFromStudent(student) {
   fill(
     "program",
     student.program ??
-    student.programName ??
-    student.course ??
-    student.courseName ??
-    student.stream,
+      student.programName ??
+      student.course ??
+      student.courseName ??
+      student.stream,
   );
   return ex;
 }
@@ -802,9 +811,9 @@ const VirtualizedSavedIdStudentRow = React.memo(function VirtualizedSavedIdStude
             ...(hasUploadedPhoto
               ? {}
               : {
-                backgroundColor: "rgba(255,255,255,0.08)",
-                borderColor: "rgba(255,255,255,0.2)",
-              }),
+                  backgroundColor: "rgba(255,255,255,0.08)",
+                  borderColor: "rgba(255,255,255,0.2)",
+                }),
             ...(!canOpenPreview ? { opacity: 0.55, cursor: "not-allowed" } : {}),
           }}
           onClick={() => {
@@ -879,49 +888,6 @@ const VirtualizedSavedIdStudentRow = React.memo(function VirtualizedSavedIdStude
     </div>
   );
 });
-
-function formatDateDMY(input) {
-  if (!input) return "";
-  if (input instanceof Date && !Number.isNaN(input.getTime())) {
-    const dd = String(input.getDate()).padStart(2, "0");
-    const mm = String(input.getMonth() + 1).padStart(2, "0");
-    const yy = String(input.getFullYear());
-    return `${dd}/${mm}/${yy}`;
-  }
-  const s = String(input).trim();
-  if (!s) return "";
-  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (m) return `${m[3]}/${m[2]}/${m[1]}`;
-  const m2 = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
-  if (m2) {
-    const dd = String(m2[1]).padStart(2, "0");
-    const mm = String(m2[2]).padStart(2, "0");
-    return `${dd}/${mm}/${m2[3]}`;
-  }
-  return s;
-}
-
-function formatToDDMMYYYYDot(input) {
-  if (!input) return "";
-  if (input instanceof Date && !Number.isNaN(input.getTime())) {
-    const dd = String(input.getDate()).padStart(2, "0");
-    const mm = String(input.getMonth() + 1).padStart(2, "0");
-    const yy = String(input.getFullYear());
-    return `${dd}.${mm}.${yy}`;
-  }
-  const s = String(input).trim();
-  if (!s) return "";
-  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (m) return `${m[3]}.${m[2]}.${m[1]}`;
-  const m2 = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
-  if (m2) {
-    const dd = String(m2[1]).padStart(2, "0");
-    const mm = String(m2[2]).padStart(2, "0");
-    return `${dd}.${mm}.${m2[3]}`;
-  }
-  if (s.includes("T")) return s.split("T")[0].replace(/-/g, ".");
-  return s;
-}
 
 function convertToMm(value, unit) {
   const numValue = parseFloat(value);
@@ -1879,13 +1845,13 @@ async function buildPreviewFrontAndBackJpegFiles(
       ? bulk
         ? Math.min(16, Math.max(8, Math.ceil(cards.length / 80)))
         : 6
-      : bulk
-        ? cards.length > 200
-          ? 8
-          : cards.length > 60
-            ? 6
-            : 5
-        : 2;
+    : bulk
+      ? cards.length > 200
+        ? 8
+        : cards.length > 60
+          ? 6
+          : 5
+      : 2;
 
   async function captureCell(el, label, index1, card, side) {
     let payload;
@@ -2300,13 +2266,13 @@ async function buildPreviewFrontAndBackPngFiles(
       ? bulk
         ? Math.min(14, Math.max(6, Math.ceil(cards.length / 80)))
         : 5
-      : bulk
-        ? cards.length > 200
-          ? 8
-          : cards.length > 60
-            ? 6
-            : 5
-        : 2;
+    : bulk
+      ? cards.length > 200
+        ? 8
+        : cards.length > 60
+          ? 6
+          : 5
+      : 2;
 
   async function captureCell(el, label, index1, card, side) {
     let payload;
@@ -2940,7 +2906,7 @@ async function saveJpegExportToFolder(
   }
 
   await downloadJpegsAsZipFolder(safeSub, files, onProgress, shouldAbort);
-  setGlobalErrorDialog(
+  window.alert(
     `Downloaded "${safeSub}.zip". Extract it to get a folder with all ${files.length} JPEG file(s).`,
   );
   return { fallbackDownloads: true };
@@ -3118,7 +3084,7 @@ async function savePngExportToFolder(
   }
 
   await downloadPngsAsZipFolder(safeSub, files, onProgress, shouldAbort);
-  setGlobalErrorDialog(
+  window.alert(
     `Downloaded "${safeSub}.zip". Extract it to get a folder with all ${files.length} PNG file(s).`,
   );
   return { fallbackDownloads: true };
@@ -3177,6 +3143,97 @@ function pdfExportRasterConcurrency(
               : 4;
 }
 
+/**
+ * Save PDF bytes via Electron, File System Access, or browser download.
+ * When `directSave` is set (bulk class-folder export), skips the folder picker.
+ */
+async function savePdfExportBytes({
+  pdfBytes,
+  safeSub,
+  emitProgress,
+  abortFn,
+  directSave = null,
+}) {
+  const el =
+    typeof window !== "undefined" && window.electron ? window.electron : null;
+  const bytes =
+    pdfBytes instanceof Uint8Array ? pdfBytes : new Uint8Array(pdfBytes);
+  const subName =
+    String(directSave?.subfolderName || safeSub)
+      .replace(/[<>:"/\\|?*\x00-\x1f]/g, "_")
+      .trim()
+      .slice(0, 120) || "id-cards";
+  const fileName = `${subName}.pdf`;
+
+  if (directSave?.parentFolderPath && el?.savePdfExportFile) {
+    emitProgress?.({ label: "Writing PDF file…", current: 0, total: 1 });
+    if (abortFn?.()) throw new ExportCancelledError();
+    const result = await el.savePdfExportFile({
+      parentFolderPath: directSave.parentFolderPath,
+      subfolderName: subName,
+      filename: fileName,
+      dataBytes: bytes,
+    });
+    if (!result?.success) {
+      throw new Error(result?.error || "Could not save PDF file.");
+    }
+    if (!directSave.skipOpenFolder && el.openFolder) {
+      await el.openFolder(directSave.parentFolderPath);
+    }
+    return;
+  }
+
+  if (directSave?.webParentDirHandle?.getDirectoryHandle) {
+    emitProgress?.({ label: "Writing PDF file…", current: 0, total: 1 });
+    if (abortFn?.()) throw new ExportCancelledError();
+    const sub = await directSave.webParentDirHandle.getDirectoryHandle(
+      subName,
+      { create: true },
+    );
+    const fh = await sub.getFileHandle(fileName, { create: true });
+    const w = await fh.createWritable();
+    await w.write(bytes);
+    await w.close();
+    return;
+  }
+
+  if (
+    el?.selectOutputFolder &&
+    el?.savePdfExportFile &&
+    typeof el.selectOutputFolder === "function" &&
+    typeof el.savePdfExportFile === "function"
+  ) {
+    emitProgress?.({
+      label: "Choose folder to save PDF…",
+      current: 0,
+      total: 1,
+    });
+    const pick = await el.selectOutputFolder();
+    if (abortFn?.()) throw new ExportCancelledError();
+    if (!pick?.success || !pick?.folderPath) return;
+    emitProgress?.({ label: "Writing PDF file…", current: 0, total: 1 });
+    const result = await el.savePdfExportFile({
+      parentFolderPath: pick.folderPath,
+      subfolderName: safeSub,
+      filename: `${safeSub}.pdf`,
+      dataBytes: bytes,
+    });
+    if (!result?.success) {
+      throw new Error(result?.error || "Could not save PDF file.");
+    }
+    if (el.openFolder) await el.openFolder(pick.folderPath);
+    return;
+  }
+
+  const blob = new Blob([bytes], { type: "application/pdf" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${safeSub}.pdf`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 /** Legacy PDF path: parallel page rasterization then one write (used when fast mode flag is off). */
 async function exportPreviewPdfLegacyParallelAssembly({
   pageElements,
@@ -3188,6 +3245,7 @@ async function exportPreviewPdfLegacyParallelAssembly({
   spreadDataExportContext,
   emitProgress,
   abortFn,
+  directSave = null,
 }) {
   const pageCount = pageElements.length;
   const { cards, cardsPerPage, layout } = spreadDataExportContext || {};
@@ -3196,8 +3254,6 @@ async function exportPreviewPdfLegacyParallelAssembly({
       .replace(/[<>:"/\\|?*\x00-\x1f]/g, "_")
       .trim()
       .slice(0, 120) || "id-cards";
-  const el =
-    typeof window !== "undefined" && window.electron ? window.electron : null;
   const rasterCaptureConcurrency = pdfExportRasterConcurrency(
     pageElements,
     pageCount,
@@ -3280,31 +3336,13 @@ async function exportPreviewPdfLegacyParallelAssembly({
       "FAST",
     );
   }
-  if (
-    el?.selectOutputFolder &&
-    el?.savePdfExportFile &&
-    typeof el.selectOutputFolder === "function" &&
-    typeof el.savePdfExportFile === "function"
-  ) {
-    emitProgress({ label: "Choose folder to save PDF…", current: 0, total: 1 });
-    const pick = await el.selectOutputFolder();
-    if (abortFn()) throw new ExportCancelledError();
-    if (!pick?.success || !pick?.folderPath) return;
-    emitProgress({ label: "Writing PDF file…", current: 0, total: 1 });
-    const pdfBytes = pdf.output("arraybuffer");
-    const result = await el.savePdfExportFile({
-      parentFolderPath: pick.folderPath,
-      subfolderName: safeSub,
-      filename: `${safeSub}.pdf`,
-      dataBytes: new Uint8Array(pdfBytes),
-    });
-    if (!result?.success) {
-      throw new Error(result?.error || "Could not save PDF file.");
-    }
-    if (el.openFolder) await el.openFolder(pick.folderPath);
-    return;
-  }
-  pdf.save(`${safeSub}.pdf`);
+  await savePdfExportBytes({
+    pdfBytes: pdf.output("arraybuffer"),
+    safeSub,
+    emitProgress,
+    abortFn,
+    directSave,
+  });
 }
 
 /**
@@ -3321,10 +3359,11 @@ async function exportPreviewPdfFromPreview(
   shouldAbort = null,
   fastBulkCapture = false,
   spreadDataExportContext = null,
+  directSave = null,
 ) {
   if (!pageElements?.length) return;
   const abortFn = typeof shouldAbort === "function" ? shouldAbort : () => false;
-  const rawEmit = typeof onProgress === "function" ? onProgress : () => { };
+  const rawEmit = typeof onProgress === "function" ? onProgress : () => {};
   const emitProgress = (p) => {
     if (abortFn()) return;
     rawEmit(p);
@@ -3363,12 +3402,16 @@ async function exportPreviewPdfFromPreview(
     !isLargeSheetForNativePrint;
 
   let nativePdfBytes = null;
+  const canSaveNativePdf =
+    Boolean(directSave?.parentFolderPath) ||
+    Boolean(directSave?.webParentDirHandle) ||
+    (el?.selectOutputFolder && el?.savePdfExportFile);
   if (
     mayTryElectronNativePrint &&
     canUseElectronPrintToPdf() &&
     el?.printToPdf &&
-    el?.selectOutputFolder &&
-    el?.savePdfExportFile
+    el?.savePdfExportFile &&
+    canSaveNativePdf
   ) {
     document.body.classList.add("id-preview-pdf-export");
     try {
@@ -3396,21 +3439,13 @@ async function exportPreviewPdfFromPreview(
   }
 
   if (nativePdfBytes) {
-    emitProgress({ label: "Choose folder to save PDF…", current: 0, total: 1 });
-    const pick = await el.selectOutputFolder();
-    if (abortFn()) throw new ExportCancelledError();
-    if (!pick?.success || !pick?.folderPath) return;
-    emitProgress({ label: "Writing PDF file…", current: 0, total: 1 });
-    const result = await el.savePdfExportFile({
-      parentFolderPath: pick.folderPath,
-      subfolderName: safeSub,
-      filename: `${safeSub}.pdf`,
-      dataBytes: nativePdfBytes,
+    await savePdfExportBytes({
+      pdfBytes: nativePdfBytes,
+      safeSub,
+      emitProgress,
+      abortFn,
+      directSave,
     });
-    if (!result?.success) {
-      throw new Error(result?.error || "Could not save PDF file.");
-    }
-    if (el.openFolder) await el.openFolder(pick.folderPath);
     return;
   }
 
@@ -3425,6 +3460,7 @@ async function exportPreviewPdfFromPreview(
       spreadDataExportContext,
       emitProgress,
       abortFn,
+      directSave,
     });
     return;
   }
@@ -3526,31 +3562,13 @@ async function exportPreviewPdfFromPreview(
     );
   }
 
-  if (
-    el?.selectOutputFolder &&
-    el?.savePdfExportFile &&
-    typeof el.selectOutputFolder === "function" &&
-    typeof el.savePdfExportFile === "function"
-  ) {
-    emitProgress({ label: "Choose folder to save PDF…", current: 0, total: 1 });
-    const pick = await el.selectOutputFolder();
-    if (abortFn()) throw new ExportCancelledError();
-    if (!pick?.success || !pick?.folderPath) return;
-    emitProgress({ label: "Writing PDF file…", current: 0, total: 1 });
-    const pdfBytes = pdf.output("arraybuffer");
-    const result = await el.savePdfExportFile({
-      parentFolderPath: pick.folderPath,
-      subfolderName: safeSub,
-      filename: `${safeSub}.pdf`,
-      dataBytes: new Uint8Array(pdfBytes),
-    });
-    if (!result?.success) {
-      throw new Error(result?.error || "Could not save PDF file.");
-    }
-    if (el.openFolder) await el.openFolder(pick.folderPath);
-    return;
-  }
-  pdf.save(`${safeSub}.pdf`);
+  await savePdfExportBytes({
+    pdfBytes: pdf.output("arraybuffer"),
+    safeSub,
+    emitProgress,
+    abortFn,
+    directSave,
+  });
 }
 
 export default function SavedIdCardsList({
@@ -3559,7 +3577,6 @@ export default function SavedIdCardsList({
   previewBasePath = "/saved-id-cards/preview",
   backTo = "/dashboard",
 } = {}) {
-  const [globalErrorDialog, setGlobalErrorDialog] = useState(null);
   const navigate = useNavigate();
   const location = useLocation();
   const { schoolId, classId } = useParams();
@@ -3609,6 +3626,11 @@ export default function SavedIdCardsList({
   /** JPEG only: 'both' (class preview) | 'single' | 'pages' (see-all preview); cleared after export */
   const [jpegExportMode, setJpegExportMode] = useState(null);
   const [seeAllJpegDialogOpen, setSeeAllJpegDialogOpen] = useState(false);
+  /** Page-size picker shown before Create class folders → folder location. */
+  const [classFolderPageSizeDialogOpen, setClassFolderPageSizeDialogOpen] =
+    useState(false);
+  const [classFolderExportPageSizeMode, setClassFolderExportPageSizeMode] =
+    useState("a4");
   const [exporting, setExporting] = useState(false);
   /** { label: string, current: number, total: number } | null */
   const [exportProgress, setExportProgress] = useState(null);
@@ -3819,13 +3841,13 @@ export default function SavedIdCardsList({
   const [loadingClasses, setLoadingClasses] = useState(false);
   const [errorClasses, setErrorClasses] = useState("");
   const [creatingClassFolders, setCreatingClassFolders] = useState(false);
-  /** Bulk export: create class folders + page JPEGs for every class (classes list screen). */
+  /** Bulk export: create class folders + PDFs for every class (classes list screen). */
   const [bulkClassFolderPagesExport, setBulkClassFolderPagesExport] =
     useState(null);
   const bulkClassFolderPagesExportRef = useRef(null);
   const [bulkExportClassPayload, setBulkExportClassPayload] = useState(null);
   const bulkExportClassPayloadRef = useRef(null);
-  /** Bumped when each class folder export starts — stale capture runs must not write JPEGs. */
+  /** Bumped when each class folder export starts — stale capture runs must not write PDFs. */
   const bulkClassExportSessionRef = useRef(0);
   const [selectedSchool, setSelectedSchool] = useState(null);
 
@@ -4022,8 +4044,9 @@ export default function SavedIdCardsList({
           photoUrl.startsWith("data:") ||
           photoUrl.startsWith("blob:")
           ? photoUrl
-          : `${API_BASE_URL.replace(/\/$/, "")}${photoUrl.startsWith("/") ? photoUrl : "/" + photoUrl
-          }`
+          : `${API_BASE_URL.replace(/\/$/, "")}${
+              photoUrl.startsWith("/") ? photoUrl : "/" + photoUrl
+            }`
         : URL.createObjectURL(fileToUpload);
       const basename = (file.name || "").replace(/\.[^/.]+$/, "").trim();
       const fromApi =
@@ -4077,19 +4100,19 @@ export default function SavedIdCardsList({
         const students = prev.data.students.map((s) =>
           (s._id || s.id) === studentId
             ? {
-              ...s,
-              photoUrl: fullUrl,
-              hasPhoto: true,
-              ...(nextPhotoNo ? { photoNo: nextPhotoNo } : {}),
-            }
+                ...s,
+                photoUrl: fullUrl,
+                hasPhoto: true,
+                ...(nextPhotoNo ? { photoNo: nextPhotoNo } : {}),
+              }
             : s,
         );
         return { ...prev, data: { ...prev.data, students } };
       });
 
-      setGlobalErrorDialog("Photo uploaded successfully.");
+      alert("Photo uploaded successfully.");
     } catch (err) {
-      setGlobalErrorDialog(err?.message || "Upload failed. Please try again.");
+      alert(err?.message || "Upload failed. Please try again.");
     } finally {
       setUploadingPhotoStudentId(null);
       e.target.value = "";
@@ -4112,7 +4135,7 @@ export default function SavedIdCardsList({
       if (typeof cleanData.classId === 'object') {
         cleanData.classId = cleanData.classId.id || cleanData.classId._id;
       }
-
+      
       if (viewMode === "offline") {
         await offlineApi.updateStudent(studentId, cleanData);
       } else {
@@ -4164,37 +4187,27 @@ export default function SavedIdCardsList({
       };
 
       if (isAllSchoolStudents) {
-        setSchoolAllStudentsData((prev) => prev ? { ...prev, students: updater(prev.students) } : prev);
+         setSchoolAllStudentsData((prev) => prev ? { ...prev, students: updater(prev.students) } : prev);
       } else {
-        setTemplateStatus((prev) => prev ? { ...prev, students: updater(prev.students) } : prev);
+         setTemplateStatus((prev) => prev ? { ...prev, students: updater(prev.students) } : prev);
       }
       setEditStudentData(null);
     } catch (err) {
-      setGlobalErrorDialog("Failed to update student details: " + err.message);
+      alert("Failed to update student details: " + err.message);
     } finally {
       setSavingEdit(false);
     }
   };
 
-  const [deleteConfirmTarget, setDeleteConfirmTarget] = useState(null);
-
-  const requestDeleteStudent = React.useCallback((student) => {
-    setDeleteConfirmTarget(student);
-  }, []);
-
-  const cancelDeleteStudent = React.useCallback(() => {
-    setDeleteConfirmTarget(null);
-  }, []);
-
-  const confirmDeleteStudent = React.useCallback(
-    async () => {
-      const student = deleteConfirmTarget;
-      if (!student) return;
-
+  const handleDeleteStudent = React.useCallback(
+    async (student) => {
       const studentId = student?._id || student?.id;
       if (!studentId) return;
-
-      setDeleteConfirmTarget(null);
+      const studentName = String(student?.studentName || student?.name || "").trim();
+      const shouldDelete = window.confirm(
+        `Delete ${studentName || "this student"}? This action cannot be undone.`,
+      );
+      if (!shouldDelete) return;
       setDeletingStudentId(studentId);
       try {
         if (isOnlineMode) {
@@ -4235,12 +4248,12 @@ export default function SavedIdCardsList({
           };
         });
       } catch (err) {
-        setGlobalErrorDialog(err?.message || "Failed to delete student.");
+        alert(err?.message || "Failed to delete student.");
       } finally {
         setDeletingStudentId((prev) => (prev === studentId ? null : prev));
       }
     },
-    [isAllSchoolStudents, isOnlineMode, deleteConfirmTarget],
+    [isAllSchoolStudents, isOnlineMode],
   );
 
   const openAddStudentOverlay = React.useCallback(() => {
@@ -4278,11 +4291,11 @@ export default function SavedIdCardsList({
         ? newStudentDraft.classId._id || newStudentDraft.classId.id
         : newStudentDraft.classId;
     if (!cid || String(cid).trim() === "") {
-      setGlobalErrorDialog("Please select a class.");
+      alert("Please select a class.");
       return;
     }
     if (!String(newStudentDraft.studentName || "").trim()) {
-      setGlobalErrorDialog("Student name is required.");
+      alert("Student name is required.");
       return;
     }
     setSavingNewStudent(true);
@@ -4349,7 +4362,7 @@ export default function SavedIdCardsList({
         ) {
           throw new Error(
             data?.message ||
-            "Server did not return the new student. If create is not supported online, use offline mode.",
+              "Server did not return the new student. If create is not supported online, use offline mode.",
           );
         }
       } else {
@@ -4374,8 +4387,9 @@ export default function SavedIdCardsList({
               photoUrl.startsWith("data:") ||
               photoUrl.startsWith("blob:")
               ? photoUrl
-              : `${API_BASE_URL.replace(/\/$/, "")}${photoUrl.startsWith("/") ? photoUrl : "/" + photoUrl
-              }`
+              : `${API_BASE_URL.replace(/\/$/, "")}${
+                  photoUrl.startsWith("/") ? photoUrl : "/" + photoUrl
+                }`
             : URL.createObjectURL(fileToUpload);
           const basename = (pendingPhoto.name || "")
             .replace(/\.[^/.]+$/, "")
@@ -4400,9 +4414,9 @@ export default function SavedIdCardsList({
             ...(nextPhotoNo ? { photoNo: nextPhotoNo } : {}),
           };
         } catch (uploadErr) {
-          setGlobalErrorDialog(
+          alert(
             (uploadErr?.message || "Photo upload failed.") +
-            " Student was created; you can add a photo from Edit.",
+              " Student was created; you can add a photo from Edit.",
           );
         }
       }
@@ -4441,7 +4455,7 @@ export default function SavedIdCardsList({
         setAddStudentOverlayOpen(false);
         setNewStudentDraft(null);
         setEditStudentData(null);
-        setGlobalErrorDialog(
+        alert(
           "Student was saved for the class you selected. Open that class from the school menu to view or edit them.",
         );
         return;
@@ -4451,18 +4465,18 @@ export default function SavedIdCardsList({
         setSchoolAllStudentsData((prev) =>
           prev
             ? {
-              ...prev,
-              students: [...(prev.students || []), rowForList],
-            }
+                ...prev,
+                students: [...(prev.students || []), rowForList],
+              }
             : prev,
         );
       } else {
         setTemplateStatus((prev) =>
           prev
             ? {
-              ...prev,
-              students: [...(prev.students || []), rowForList],
-            }
+                ...prev,
+                students: [...(prev.students || []), rowForList],
+              }
             : prev,
         );
       }
@@ -4471,7 +4485,7 @@ export default function SavedIdCardsList({
       setNewStudentDraft(null);
       setEditStudentData(null);
     } catch (err) {
-      setGlobalErrorDialog(err?.message || "Failed to create student.");
+      alert(err?.message || "Failed to create student.");
     } finally {
       setSavingNewStudent(false);
     }
@@ -4601,8 +4615,8 @@ export default function SavedIdCardsList({
           schoolHasSaved &&
           Boolean(
             apiTemplate?.frontImage &&
-            Array.isArray(apiTemplate.elements) &&
-            apiTemplate.elements.length > 0,
+              Array.isArray(apiTemplate.elements) &&
+              apiTemplate.elements.length > 0,
           );
         if (show) writeSavedIdCardsFlagForSchool(schoolId);
         setViewTemplateEditProbe({ done: true, show });
@@ -4882,17 +4896,17 @@ export default function SavedIdCardsList({
   useLayoutEffect(() => {
     const el = savedIdStudentListWrapRef.current;
     if (!el) return;
-
+    
     let timeoutId = null;
-
+    
     const calculateHeight = () => {
       if (showStudentsView) {
         // Get the available height by checking the parent container
         const rect = el.getBoundingClientRect();
-
+        
         // Calculate available height more accurately
         let availableHeight = rect.height;
-
+        
         // If height is too small, use a more dynamic calculation
         if (availableHeight < 500) {
           // Use viewport height minus header and other elements
@@ -4902,30 +4916,30 @@ export default function SavedIdCardsList({
           const margins = 60; // Margins, padding, and card spacing
           availableHeight = Math.max(500, viewportHeight - headerHeight - buttonsHeight - margins);
         }
-
+        
         setSavedIdStudentListViewportHeight((prev) => {
           const next = Math.max(500, Math.floor(availableHeight));
           return prev === next ? prev : next;
         });
       }
     };
-
+    
     const debouncedCalculateHeight = () => {
       if (timeoutId) clearTimeout(timeoutId);
       timeoutId = setTimeout(calculateHeight, 50); // 50ms debounce
     };
-
+    
     const ro = new ResizeObserver(debouncedCalculateHeight);
-
+    
     ro.observe(el);
     calculateHeight(); // Initial calculation without debounce
-
+    
     // Also recalculate on window resize with debouncing
     const handleResize = () => {
       debouncedCalculateHeight();
     };
     window.addEventListener('resize', handleResize);
-
+    
     return () => {
       if (timeoutId) clearTimeout(timeoutId);
       ro.disconnect();
@@ -5002,15 +5016,15 @@ export default function SavedIdCardsList({
   const studentsFilteredForPreviewPrint = React.useMemo(() => {
     return isAllSchoolStudents
       ? studentsRawForPreviewPipeline.filter((s) =>
-        (studentHasUploadedPhoto(s) || allowPreviewWithoutPhoto) &&
-        studentHasRenderableSavedCard(s, schoolAllStudentsData, {
-          allowRootTemplateFallback: allowRootTemplateFallbackForAllStudents,
-        }),
-      )
+          (studentHasUploadedPhoto(s) || allowPreviewWithoutPhoto) &&
+          studentHasRenderableSavedCard(s, schoolAllStudentsData, {
+            allowRootTemplateFallback: allowRootTemplateFallbackForAllStudents,
+          }),
+        )
       : studentsRawForPreviewPipeline.filter((s) =>
-        (studentHasUploadedPhoto(s) || allowPreviewWithoutPhoto) &&
-        studentHasRenderableSavedCard(s, effectiveTemplateStatus),
-      );
+          (studentHasUploadedPhoto(s) || allowPreviewWithoutPhoto) &&
+          studentHasRenderableSavedCard(s, effectiveTemplateStatus),
+        );
   }, [
     isAllSchoolStudents,
     studentsRawForPreviewPipeline,
@@ -5148,94 +5162,98 @@ export default function SavedIdCardsList({
   // Include address, name, photoUrl, studentId, dimension (from school) so ID card preview shows full data and size
   const studentToCard = React.useCallback(
     (student) => {
-      const apiTemplate = isAllSchoolStudents
-        ? mergeSchoolRootTemplateIntoStudent(
-          student,
-          schoolAllStudentsData?.template,
-        )
-        : mergeSchoolRootTemplateIntoStudent(
-          student,
-          effectiveTemplateStatus?.template,
-        );
-      const isApiTemplateRenderable = isFullApiCanvasTemplate(apiTemplate);
+    const apiTemplate = isAllSchoolStudents
+      ? mergeSchoolRootTemplateIntoStudent(
+        student,
+        schoolAllStudentsData?.template,
+      )
+      : mergeSchoolRootTemplateIntoStudent(
+        student,
+        effectiveTemplateStatus?.template,
+      );
+    const isApiTemplateRenderable = isFullApiCanvasTemplate(apiTemplate);
 
-      // API canvas templates must use uploadedTemplate override (same as View Template); DB templateIds are not in idCardTemplates.js.
-      const templateId = isApiTemplateRenderable
-        ? "uploaded-custom"
-        : apiTemplate?.templateId;
+    // API canvas templates must use uploadedTemplate override (same as View Template); DB templateIds are not in idCardTemplates.js.
+    const templateId = isApiTemplateRenderable
+      ? "uploaded-custom"
+      : apiTemplate?.templateId;
 
-      const extraFields = mergeExtraFieldsFromStudent(student);
-      const resolvedRollNo =
-        student.rollNo ??
-        student.sNo ??
-        student.sno ??
-        student.srNo ??
-        student.srno ??
-        student.serialNo ??
-        student.serial ??
+    const extraFields = mergeExtraFieldsFromStudent(student);
+    const resolvedRollNo =
+      student.rollNo ??
+      student.sNo ??
+      student.sno ??
+      student.srNo ??
+      student.srno ??
+      student.serialNo ??
+      student.serial ??
+      student.admissionNo ??
+      student.uniqueCode ??
+      "";
+
+    const uploadedTemplateForCard =
+      isApiTemplateRenderable &&
+      (sharedUploadedCanvasTemplate
+        ? sharedUploadedCanvasTemplate
+        : {
+          name: apiTemplate?.name || "Uploaded Template",
+          frontImage: fullPhotoUrl(apiTemplate.frontImage),
+          backImage: fullPhotoUrl(apiTemplate.backImage),
+          elements: apiTemplate.elements,
+          ...(apiTemplate.backElements != null
+            ? { backElements: apiTemplate.backElements }
+            : {}),
+        });
+
+    return {
+      _id: student._id,
+      id: apiTemplate?.templateId || student._id,
+      studentId:
+        student.studentId ??
         student.admissionNo ??
         student.uniqueCode ??
-        "";
-
-      const uploadedTemplateForCard =
-        isApiTemplateRenderable &&
-        (sharedUploadedCanvasTemplate
-          ? sharedUploadedCanvasTemplate
-          : {
-            name: apiTemplate?.name || "Uploaded Template",
-            frontImage: fullPhotoUrl(apiTemplate.frontImage),
-            backImage: fullPhotoUrl(apiTemplate.backImage),
-            elements: apiTemplate.elements,
-            ...(apiTemplate.backElements != null
-              ? { backElements: apiTemplate.backElements }
-              : {}),
-          });
-
-      return {
-        _id: student._id,
-        id: apiTemplate?.templateId || student._id,
-        studentId:
-          student.studentId ??
-          student.admissionNo ??
-          student.uniqueCode ??
-          student.rollNo ??
-          "",
-        name: student.studentName ?? "",
-        rollNo: resolvedRollNo,
-        templateId,
-        uploadedTemplate: isApiTemplateRenderable ? uploadedTemplateForCard : null,
-        studentImage: fullPhotoUrl(student.photoUrl),
-        ...(function resolveColorCodeForCard() {
-          const cc = getStudentColorCodeImageUrl(student);
-          return cc ? { colorCodeImage: fullPhotoUrl(cc) } : {};
-        })(),
-        className: resolveClassNameForIdCard(student, classes),
-        schoolName:
-          student.school?.schoolName ||
-          (typeof student.schoolId === "object" && student.schoolId?.schoolName
-            ? student.schoolId.schoolName
-            : "") ||
-          "",
-        address: student.address ?? "",
-        dateOfBirth:
-          student.dateOfBirth ?? student.birthDate ?? student.dob ?? undefined,
-        phone: student.mobile ?? student.phone ?? undefined,
-        email: student.email ?? undefined,
-        extraFields,
-        dimension:
-          student.school?.dimension ??
-          (typeof student.schoolId === "object"
-            ? student.schoolId.dimension
-            : null) ??
-          null,
-        dimensionUnit:
-          student.school?.dimensionUnit ??
-          (typeof student.schoolId === "object"
-            ? student.schoolId.dimensionUnit
-            : null) ??
-          "mm",
-      };
-    },
+        student.rollNo ??
+        "",
+      name: student.studentName ?? "",
+      rollNo: resolvedRollNo,
+      templateId,
+      uploadedTemplate: isApiTemplateRenderable ? uploadedTemplateForCard : null,
+      studentImage: fullPhotoUrl(student.photoUrl),
+      ...(function resolveColorCodeForCard() {
+        const cc = getStudentColorCodeImageUrl(student);
+        return cc ? { colorCodeImage: fullPhotoUrl(cc) } : {};
+      })(),
+      className: resolveClassNameForIdCard(student, classes),
+      schoolName:
+        student.school?.schoolName ||
+        (typeof student.schoolId === "object" && student.schoolId?.schoolName
+          ? student.schoolId.schoolName
+          : "") ||
+        "",
+      address: student.address ?? "",
+      dateOfBirth: (() => {
+        const raw =
+          student.dateOfBirth ?? student.birthDate ?? student.dob ?? undefined;
+        if (raw == null || raw === "") return undefined;
+        return formatDateDMY(raw) || undefined;
+      })(),
+      phone: student.mobile ?? student.phone ?? undefined,
+      email: student.email ?? undefined,
+      extraFields,
+      dimension:
+        student.school?.dimension ??
+        (typeof student.schoolId === "object"
+          ? student.schoolId.dimension
+          : null) ??
+        null,
+      dimensionUnit:
+        student.school?.dimensionUnit ??
+        (typeof student.schoolId === "object"
+          ? student.schoolId.dimensionUnit
+          : null) ??
+        "mm",
+    };
+  },
     [
       isAllSchoolStudents,
       schoolAllStudentsData?.template,
@@ -5359,7 +5377,7 @@ export default function SavedIdCardsList({
       formatStudentClassForIdCard,
       requestOpenCardPreview,
       setEditStudentData,
-      onDeleteStudent: requestDeleteStudent,
+      onDeleteStudent: handleDeleteStudent,
       deletingStudentId,
       formatToDDMMYYYYDot,
       allowPreviewWithoutPhoto,
@@ -5374,7 +5392,7 @@ export default function SavedIdCardsList({
       isViewTemplateFlow,
       getTemplateName,
       requestOpenCardPreview,
-      requestDeleteStudent,
+      handleDeleteStudent,
       deletingStudentId,
       allowPreviewWithoutPhoto,
       allowRootTemplateFallbackForAllStudents,
@@ -6085,15 +6103,15 @@ export default function SavedIdCardsList({
             : 100;
       const progressThrottle = useExportProgressThrottle
         ? createProgressThrottle(
-          Math.max(
-            50,
-            Math.round(1000 / FAST_EXPORT_PROGRESS_UPDATES_PER_SEC),
-          ),
-          (p) => {
-            if (isAborted()) return;
-            flushSync(() => setExportProgress(p));
-          },
-        )
+            Math.max(
+              50,
+              Math.round(1000 / FAST_EXPORT_PROGRESS_UPDATES_PER_SEC),
+            ),
+            (p) => {
+              if (isAborted()) return;
+              flushSync(() => setExportProgress(p));
+            },
+          )
         : null;
       const onProg = (p) => {
         if (isAborted()) return;
@@ -6148,16 +6166,57 @@ export default function SavedIdCardsList({
               current: 0,
               total: 1,
             });
+            const bulkFolderExport = bulkClassFolderPagesExportRef.current;
+            let directSave = null;
+            if (bulkFolderExport) {
+              const bulkPayload = bulkExportClassPayloadRef.current;
+              const bulkItem =
+                bulkFolderExport.items[bulkFolderExport.currentIndex];
+              const payloadClassId =
+                bulkPayload?.classObj?._id ?? bulkPayload?.classObj?.id;
+              if (
+                bulkPayload?.exportSession !==
+                  bulkClassExportSessionRef.current ||
+                !bulkItem ||
+                String(bulkItem.classId ?? "") !== String(payloadClassId ?? "")
+              ) {
+                continue;
+              }
+              if (bulkFolderExport.parentFolderPath && bulkItem?.folderName) {
+                directSave = {
+                  parentFolderPath: bulkFolderExport.parentFolderPath,
+                  subfolderName: bulkItem.folderName,
+                  skipOpenFolder: true,
+                };
+              } else if (
+                bulkFolderExport.webParentDirHandle &&
+                bulkItem?.folderName
+              ) {
+                directSave = {
+                  webParentDirHandle: bulkFolderExport.webParentDirHandle,
+                  subfolderName: bulkItem.folderName,
+                  skipOpenFolder: true,
+                };
+              } else {
+                throw new Error(
+                  "Could not resolve class folder for PDF export.",
+                );
+              }
+            }
             await exportPreviewPdfFromPreview(
               Array.from(nodes),
               pageWidthMm,
               pageHeightMm,
-              subfolderName,
+              bulkFolderExport
+                ? bulkFolderExport.items[bulkFolderExport.currentIndex]
+                    ?.folderName || subfolderName
+                : subfolderName,
               previewPageBackgroundColor,
               onProg,
               isAborted,
               fastBulkPreviewExport,
               pageExportContext,
+              directSave,
             );
             progressThrottle?.flush();
             captured = true;
@@ -6290,7 +6349,7 @@ export default function SavedIdCardsList({
                 bulkPayload?.classObj?._id ?? bulkPayload?.classObj?.id;
               if (
                 bulkPayload?.exportSession !==
-                bulkClassExportSessionRef.current ||
+                  bulkClassExportSessionRef.current ||
                 !bulkItem ||
                 String(bulkItem.classId ?? "") !== String(payloadClassId ?? "")
               ) {
@@ -6449,7 +6508,7 @@ export default function SavedIdCardsList({
           !exportCancelRequestedRef.current &&
           !bulkClassFolderPagesExportRef.current
         ) {
-          setGlobalErrorDialog(
+          window.alert(
             "Could not capture the preview. Open Preview, wait for cards to load, then try Download again.",
           );
         }
@@ -6457,7 +6516,7 @@ export default function SavedIdCardsList({
         if (!isExportCancelledError(err) && !cancelled) {
           console.error(err);
           if (!bulkClassFolderPagesExportRef.current) {
-            setGlobalErrorDialog(
+            window.alert(
               (typeof err?.message === "string" && err.message.trim()) ||
               "Download failed. Wait for the preview to finish loading, then try again.",
             );
@@ -6490,10 +6549,11 @@ export default function SavedIdCardsList({
                 if (openPath && window.electron?.openFolder) {
                   void window.electron.openFolder(openPath);
                 }
-                setGlobalErrorDialog(
-                  `Created ${bulkFolderExport.items.length} class folder(s) and exported page JPEGs for ${nextExported} class(es).${nextSkipped > 0
-                    ? ` Skipped ${nextSkipped} class(es) with no exportable ID cards.`
-                    : ""
+                window.alert(
+                  `Created ${bulkFolderExport.items.length} class folder(s) and exported PDFs for ${nextExported} class(es).${
+                    nextSkipped > 0
+                      ? ` Skipped ${nextSkipped} class(es) with no exportable ID cards.`
+                      : ""
                   }`,
                 );
               } else {
@@ -6559,7 +6619,7 @@ export default function SavedIdCardsList({
       .filter((id) => typeof id === "string" && id.trim() !== "");
 
     if (studentIds.length === 0) {
-      setGlobalErrorDialog("No students found for template download.");
+      window.alert("No students found for template download.");
       return false;
     }
 
@@ -6578,7 +6638,7 @@ export default function SavedIdCardsList({
       }
     } catch (err) {
       console.error(err);
-      setGlobalErrorDialog(
+      window.alert(
         err?.message || "Unable to deduct points. Please try again.",
       );
       return false;
@@ -6603,7 +6663,7 @@ export default function SavedIdCardsList({
     try {
       if (isViewTemplateFlow) {
         if (!studentId) {
-          setGlobalErrorDialog("No student found for download.");
+          window.alert("No student found for download.");
           return;
         }
         try {
@@ -6621,7 +6681,7 @@ export default function SavedIdCardsList({
           }
         } catch (err) {
           console.error(err);
-          setGlobalErrorDialog(
+          window.alert(
             err?.message || "Unable to deduct points. Please try again.",
           );
           return;
@@ -6648,7 +6708,7 @@ export default function SavedIdCardsList({
       }
 
       if (!files?.length) {
-        setGlobalErrorDialog(
+        window.alert(
           "Could not capture the card. Wait for the preview to load, then try again.",
         );
         return;
@@ -6657,23 +6717,51 @@ export default function SavedIdCardsList({
       await triggerBrowserDownloadExportFiles(files);
     } catch (err) {
       console.error(err);
-      setGlobalErrorDialog(
+      window.alert(
         (typeof err?.message === "string" && err.message.trim()) ||
-        "Download failed. Wait for the preview to finish loading, then try again.",
+          "Download failed. Wait for the preview to finish loading, then try again.",
       );
     } finally {
       setSingleCardDownloading(false);
     }
   };
 
-  const handleCreateClassFolders = async () => {
+  const handleCreateClassFolders = () => {
+    if (
+      creatingClassFolders ||
+      loadingClasses ||
+      classes.length === 0 ||
+      classFolderPageSizeDialogOpen
+    ) {
+      return;
+    }
+    setClassFolderExportPageSizeMode(
+      pageSizeMode === "custom" ? "a4" : pageSizeMode || "a4",
+    );
+    setClassFolderPageSizeDialogOpen(true);
+  };
+
+  const applyClassFolderExportPageSize = (modeKey) => {
+    const key = PAGE_PRESET_MM[modeKey] ? modeKey : "a4";
+    const preset = PAGE_PRESET_MM[key] || PAGE_PRESET_MM.a4;
+    setPageSizeMode(key);
+    setCustomPageWidthMm(clampPageMm(preset.w, A4_WIDTH_MM));
+    setCustomPageHeightMm(clampPageMm(preset.h, A4_HEIGHT_MM));
+    setCustomPageWidthInput(String(mmToUnit(preset.w, pageSizeUnit)));
+    setCustomPageHeightInput(String(mmToUnit(preset.h, pageSizeUnit)));
+  };
+
+  const startCreateClassFoldersAfterPageSize = async () => {
     if (creatingClassFolders || loadingClasses || classes.length === 0) return;
 
     const folderNames = getClassFolderNames(classes);
     if (folderNames.length === 0) {
-      setGlobalErrorDialog("No classes found to create folders.");
+      window.alert("No classes found to create folders.");
       return;
     }
+
+    applyClassFolderExportPageSize(classFolderExportPageSizeMode);
+    setClassFolderPageSizeDialogOpen(false);
 
     const bulkItems = classes.map((cls, index) => ({
       classId: cls._id || cls.id,
@@ -6692,7 +6780,7 @@ export default function SavedIdCardsList({
 
         if (!window.electron.createClassFolders) {
           setCreatingClassFolders(false);
-          setGlobalErrorDialog(
+          window.alert(
             "Create folders is not available. Fully quit the app and start it again so Electron loads the latest code.",
           );
           return;
@@ -6740,7 +6828,7 @@ export default function SavedIdCardsList({
       }
 
       setCreatingClassFolders(false);
-      setGlobalErrorDialog(
+      window.alert(
         "Folder picker is not available in this environment. Use the desktop app to create class folders.",
       );
     } catch (e) {
@@ -6752,7 +6840,7 @@ export default function SavedIdCardsList({
       setCreatingClassFolders(false);
       setBulkClassFolderPagesExport(null);
       bulkClassFolderPagesExportRef.current = null;
-      setGlobalErrorDialog(e?.message || "Could not create class folders.");
+      window.alert(e?.message || "Could not create class folders.");
     }
   };
 
@@ -6798,7 +6886,7 @@ export default function SavedIdCardsList({
             bulkClassFolderPagesExportRef.current = null;
             setCreatingClassFolders(false);
             setExportProgress(null);
-            setGlobalErrorDialog(
+            window.alert(
               `Created ${bulk.items.length} class folder(s). No exportable ID cards were found in any class.`,
             );
           } else {
@@ -6821,13 +6909,13 @@ export default function SavedIdCardsList({
         setSelectedClass(item.classObj);
         setCardsToPrint([]);
         setShowPreviewView(true);
-        setJpegExportMode("pages");
+        setJpegExportMode(null);
         setExportProgress({
-          label: `Exporting ${item.folderName} (${bulk.currentIndex + 1}/${bulk.items.length})…`,
+          label: `Exporting PDF ${item.folderName} (${bulk.currentIndex + 1}/${bulk.items.length})…`,
           current: bulk.currentIndex,
           total: bulk.items.length,
         });
-        setPendingExportFormat("jpg");
+        setPendingExportFormat("pdf");
       } catch (e) {
         if (cancelled) return;
         console.error(e);
@@ -6841,9 +6929,9 @@ export default function SavedIdCardsList({
           bulkClassFolderPagesExportRef.current = null;
           setCreatingClassFolders(false);
           setExportProgress(null);
-          setGlobalErrorDialog(
+          window.alert(
             e?.message ||
-            "Could not export all class page JPEGs. Some classes may be missing files.",
+              "Could not export all class PDFs. Some classes may be missing files.",
           );
         } else {
           setBulkClassFolderPagesExport(nextState);
@@ -7376,11 +7464,11 @@ export default function SavedIdCardsList({
           onClick={() => navigate(basePath)}
           style={{ padding: "6px 12px" }}
         >
-          ← Back to Schools
+          ← Back to schools
         </button>
         <h3 style={{ margin: 0, flex: 1 }}>
           {selectedSchool?.schoolName || selectedSchool?.schoolCode || schoolId}{" "}
-          – Select Class
+          – Select class
         </h3>
         <span
           style={{
@@ -7400,7 +7488,7 @@ export default function SavedIdCardsList({
                 : "Searching…"
             : loadingClasses
               ? "Loading…"
-              : `Total Classes: ${classes.length}`}
+              : `Total classes: ${classes.length}`}
         </span>
       </div>
       <div style={{ marginBottom: 16, width: "100%" }}>
@@ -7408,7 +7496,7 @@ export default function SavedIdCardsList({
           className="text-muted"
           style={{ display: "block", marginBottom: 6, fontSize: "0.85rem" }}
         >
-          Search Students
+          Search students
         </label>
         <input
           type="search"
@@ -7463,7 +7551,7 @@ export default function SavedIdCardsList({
             }
             style={{ padding: "10px 16px" }}
           >
-            See All Students
+            See all students
           </button>
           {isViewTemplateFlow && (
             <>
@@ -7496,7 +7584,7 @@ export default function SavedIdCardsList({
                   }
                   style={{ padding: "10px 16px" }}
                 >
-                  Edit Template
+                  Edit template
                 </button>
               ) : null}
             </>
@@ -7508,6 +7596,7 @@ export default function SavedIdCardsList({
           onClick={handleCreateClassFolders}
           disabled={
             creatingClassFolders ||
+            classFolderPageSizeDialogOpen ||
             loadingClasses ||
             classes.length === 0 ||
             exporting
@@ -7516,23 +7605,136 @@ export default function SavedIdCardsList({
         >
           {creatingClassFolders
             ? bulkClassFolderPagesExport
-              ? `Exporting pages (${Math.min(
-                bulkClassFolderPagesExport.currentIndex + 1,
-                bulkClassFolderPagesExport.items.length,
-              )}/${bulkClassFolderPagesExport.items.length})…`
-              : "Creating Folders…"
-            : "Create Class Folders"}
+              ? `Exporting PDFs (${Math.min(
+                  bulkClassFolderPagesExport.currentIndex + 1,
+                  bulkClassFolderPagesExport.items.length,
+                )}/${bulkClassFolderPagesExport.items.length})…`
+              : "Creating folders…"
+            : "Create class folders"}
         </button>
       </div>
+      {classFolderPageSizeDialogOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="class-folder-page-size-title"
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 10080,
+            background: "rgba(0,0,0,0.65)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 16,
+          }}
+          onClick={() => {
+            if (!creatingClassFolders) setClassFolderPageSizeDialogOpen(false);
+          }}
+        >
+          <div
+            style={{
+              background: "#2a2a2a",
+              borderRadius: 12,
+              padding: "22px 24px",
+              maxWidth: 440,
+              width: "100%",
+              border: "1px solid rgba(255,255,255,0.15)",
+              boxShadow: "0 12px 40px rgba(0,0,0,0.5)",
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3
+              id="class-folder-page-size-title"
+              style={{ margin: "0 0 8px", color: "#fff", fontSize: "1.1rem" }}
+            >
+              Select page size
+            </h3>
+            <p
+              style={{
+                margin: "0 0 16px",
+                color: "rgba(255,255,255,0.82)",
+                fontSize: 14,
+                lineHeight: 1.45,
+              }}
+            >
+              Choose the PDF page size for each class folder. Next you will pick
+              where to create the folders.
+            </p>
+            <label
+              htmlFor="class-folder-page-size-select"
+              style={{
+                display: "block",
+                color: "rgba(255,255,255,0.85)",
+                marginBottom: 8,
+                fontSize: 13,
+              }}
+            >
+              Page size
+            </label>
+            <select
+              id="class-folder-page-size-select"
+              value={classFolderExportPageSizeMode}
+              onChange={(e) => setClassFolderExportPageSizeMode(e.target.value)}
+              style={{
+                width: "100%",
+                padding: "10px 12px",
+                borderRadius: 8,
+                border: "1px solid rgba(255,255,255,0.2)",
+                background: "#1f1f1f",
+                color: "#fff",
+                marginBottom: 18,
+              }}
+            >
+              <option value="c1">{`C1 [08.0" × 12.0"]`}</option>
+              <option value="c2">{`C2 [12.0" × 18.0"]`}</option>
+              <option value="c3">{`C3 [04.0" × 06.0"]`}</option>
+              <option value="a3">{`A3 [11.7" × 16.5"]`}</option>
+              <option value="a4">{`A4 [08.3" × 11.7"]`}</option>
+              <option value="a5">{`A5 [05.8" × 08.3"]`}</option>
+              <option value="p1">{`P1 [08.5" × 14.0"]`}</option>
+            </select>
+            <div
+              style={{
+                display: "flex",
+                gap: 10,
+                justifyContent: "flex-end",
+                flexWrap: "wrap",
+              }}
+            >
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={creatingClassFolders}
+                onClick={() => setClassFolderPageSizeDialogOpen(false)}
+                style={{ padding: "10px 14px" }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={creatingClassFolders || loadingClasses}
+                onClick={() => {
+                  void startCreateClassFoldersAfterPageSize();
+                }}
+                style={{ padding: "10px 14px" }}
+              >
+                Continue
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {deferredClassListSearchQuery.trim() ? (
         <>
           {(loadingClassListSearchRoster ||
             !classListSearchRosterReady) &&
             !errorClassListSearchRoster && (
-              <p className="text-muted" style={{ marginBottom: 16 }}>
-                Loading students…
-              </p>
-            )}
+            <p className="text-muted" style={{ marginBottom: 16 }}>
+              Loading students…
+            </p>
+          )}
           {errorClassListSearchRoster && (
             <p className="text-danger" style={{ marginBottom: 16 }}>
               {errorClassListSearchRoster}
@@ -7590,31 +7792,31 @@ export default function SavedIdCardsList({
         </>
       ) : (
         <>
-          {loadingClasses && <p className="text-muted">Loading classes…</p>}
-          {errorClasses && <p className="text-danger">{errorClasses}</p>}
-          {!loadingClasses && !errorClasses && classes.length === 0 && (
-            <p className="text-muted">No classes found.</p>
-          )}
-          {!loadingClasses && !errorClasses && classes.length > 0 && (
-            <ul className="saved-idcards-list">
-              {classes.map((cls) => (
-                <li key={cls._id}>
-                  <button
-                    type="button"
-                    className="saved-idcard-item saved-idcard-class-item"
-                    onClick={() =>
-                      navigate(`${basePath}/school/${schoolId}/class/${cls._id}`)
-                    }
-                  >
-                    <span className="saved-idcard-name">
-                      {cls.className}
-                      {cls.section ? ` ` : ""}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+      {loadingClasses && <p className="text-muted">Loading classes…</p>}
+      {errorClasses && <p className="text-danger">{errorClasses}</p>}
+      {!loadingClasses && !errorClasses && classes.length === 0 && (
+        <p className="text-muted">No classes found.</p>
+      )}
+      {!loadingClasses && !errorClasses && classes.length > 0 && (
+        <ul className="saved-idcards-list">
+          {classes.map((cls) => (
+            <li key={cls._id}>
+              <button
+                type="button"
+                className="saved-idcard-item saved-idcard-class-item"
+                onClick={() =>
+                  navigate(`${basePath}/school/${schoolId}/class/${cls._id}`)
+                }
+              >
+                <span className="saved-idcard-name">
+                  {cls.className}
+                  {cls.section ? ` ` : ""}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
         </>
       )}
     </>
@@ -7673,7 +7875,7 @@ export default function SavedIdCardsList({
       {!loadingStudents && !errorStudents && studentsForList.length > 0 && (
         <div style={{ marginBottom: 16, width: "100%" }}>
           <label className="text-muted" style={{ display: "block", marginBottom: 6, fontSize: "0.85rem" }}>
-            Search Students
+            Search students
           </label>
           <input
             type="search"
@@ -7784,91 +7986,34 @@ export default function SavedIdCardsList({
         !errorStudents &&
         studentsForList.length > 0 &&
         filteredStudentsForList.length > 0 && (
-          <div
-            ref={savedIdStudentListWrapRef}
-            className="saved-idcards-list saved-idcards-list--virtual"
-            style={{
-              flex: 1,
-              minHeight: 0,
-              width: "100%",
-              overflow: "hidden",
-              height: "100%",
-              position: "relative",
-            }}
-          >
-            <List
-              key={`${schoolId}-${classId}-${isAllSchoolStudents}`}
-              className="saved-idcards-virtual-scroller"
-              listRef={savedIdStudentListRef}
-              rowCount={filteredStudentsForList.length}
-              rowHeight={SAVED_ID_STUDENT_ROW_HEIGHT}
-              rowComponent={VirtualizedSavedIdStudentRow}
-              rowProps={savedIdStudentListItemData}
-              overscanCount={6}
-              style={{
-                height: savedIdStudentListViewportHeight,
-                width: "100%",
-                minWidth: 0,
-                maxWidth: "100%",
-              }}
-            />
-          </div>
-        )}
-
-      {/* Delete Confirmation Modal */}
-      {deleteConfirmTarget && (
         <div
-          className="delete-confirm-overlay"
-          role="presentation"
-          onClick={cancelDeleteStudent}
+          ref={savedIdStudentListWrapRef}
+          className="saved-idcards-list saved-idcards-list--virtual"
           style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'rgba(0,0,0,0.5)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 100000
+            flex: 1,
+            minHeight: 0,
+            width: "100%",
+            overflow: "hidden",
+            height: "100%",
+            position: "relative",
           }}
         >
-          <div
-            className="delete-confirm-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-student-title"
-            onClick={(e) => e.stopPropagation()}
+          <List
+            key={`${schoolId}-${classId}-${isAllSchoolStudents}`}
+            className="saved-idcards-virtual-scroller"
+            listRef={savedIdStudentListRef}
+            rowCount={filteredStudentsForList.length}
+            rowHeight={SAVED_ID_STUDENT_ROW_HEIGHT}
+            rowComponent={VirtualizedSavedIdStudentRow}
+            rowProps={savedIdStudentListItemData}
+            overscanCount={6}
             style={{
-              backgroundColor: '#2A303C',
-              padding: '24px',
-              borderRadius: '8px',
-              maxWidth: '400px',
-              width: '100%',
-              boxShadow: '0 4px 6px rgba(0,0,0,0.1)'
+              height: savedIdStudentListViewportHeight,
+              width: "100%",
+              minWidth: 0,
+              maxWidth: "100%",
             }}
-          >
-            <h3 id="delete-student-title" style={{ margin: 0, marginBottom: 10, color: '#fff' }}>Delete Student</h3>
-            <p style={{ margin: 0, marginBottom: 20, color: '#ccc' }}>
-              Are you sure you want to delete {String(deleteConfirmTarget?.studentName || deleteConfirmTarget?.name || "this student").trim()}? This action cannot be undone.
-            </p>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={cancelDeleteStudent}
-                style={{ padding: '8px 16px' }}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={confirmDeleteStudent}
-                style={{ padding: '8px 16px', backgroundColor: '#e74c3c', borderColor: '#e74c3c' }}
-              >
-                Delete
-              </button>
-            </div>
-          </div>
+          />
         </div>
       )}
     </div>
@@ -8333,7 +8478,7 @@ export default function SavedIdCardsList({
               </div>
             </div>
           )}
-
+          
           {exportProgress && (
             <div
               className="export-progress-overlay"
@@ -8495,7 +8640,7 @@ export default function SavedIdCardsList({
                       100,
                       (exportProgress.current /
                         Math.max(exportProgress.total, 1)) *
-                      100,
+                        100,
                     )}%`,
                     background: "#3b82f6",
                     transition: "width 0.2s ease-out",
@@ -8708,7 +8853,7 @@ export default function SavedIdCardsList({
                             style={inp}
                           >
                             {!editModalClassIdStr && (
-                              <option value="">Select Class…</option>
+                              <option value="">Select class…</option>
                             )}
                             {editModalClassIdStr && !classIdInSchoolList && (
                               <option value={editModalClassIdStr}>
@@ -9180,12 +9325,12 @@ export default function SavedIdCardsList({
                           disabled={
                             !!uploadingPhotoStudentId &&
                             uploadingPhotoStudentId ===
-                            (editStudentData._id || editStudentData.id)
+                              (editStudentData._id || editStudentData.id)
                           }
                           onClick={() => requestChangePhoto(editStudentData)}
                         >
                           {uploadingPhotoStudentId ===
-                            (editStudentData._id || editStudentData.id)
+                          (editStudentData._id || editStudentData.id)
                             ? "Uploading…"
                             : "Change photo"}
                         </button>
@@ -9317,7 +9462,7 @@ export default function SavedIdCardsList({
                         }
                         style={inp}
                       >
-                        <option value="">Select Class</option>
+                        <option value="">Select class</option>
                         {(classes ?? []).map((c) => {
                           const id = c._id || c.id;
                           if (!id) return null;
@@ -9695,32 +9840,6 @@ export default function SavedIdCardsList({
               {renderCardWithBackForPreview(singleCardPreview)}
             </div>
           </div>
-
-          {globalErrorDialog && (
-            <div className="delete-confirm-overlay" style={{ zIndex: 99999 }} role="presentation" onClick={() => setGlobalErrorDialog(null)}>
-              <div
-                className="delete-confirm-modal"
-                role="dialog"
-                aria-modal="true"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <h3 style={{ margin: 0, marginBottom: 10 }}>Notice</h3>
-                <p style={{ margin: 0, marginBottom: 20 }}>
-                  {globalErrorDialog}
-                </p>
-                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={() => setGlobalErrorDialog(null)}
-                  >
-                    OK
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-
         </div>
       )}
 

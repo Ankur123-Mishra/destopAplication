@@ -8,9 +8,11 @@ import {
   getTextInBoxAlignKey,
   TEXT_IN_BOX_ALIGN_OPTIONS,
   ID_CARD_FONT_FAMILY_OPTIONS,
+  DEFAULT_ID_CARD_FONT_FAMILY,
   isTextElementBold,
   normalizeFontFamilyKey,
 } from '../utils/idCardTextTypography';
+import { formatDateDMY } from '../utils/formatDate';
 import './IdCardCanvasEditor.css';
 
 const FIELD_DEFS = [
@@ -21,7 +23,7 @@ const FIELD_DEFS = [
   { key: 'uniqueCode', label: 'Unique Code' },
   { key: 'className', label: 'Class' },
   { key: 'section', label: 'Section' },
-  { key: 'schoolName', label: 'School' },
+  // { key: 'schoolName', label: 'School' },
   { key: 'dateOfBirth', label: 'DOB' },
   { key: 'phone', label: 'Mobile' },
   { key: 'email', label: 'Email' },
@@ -77,7 +79,7 @@ const NON_IMPORT_FIELD_KEYS = new Set([
   'serial',
 ]);
 
-const HIDDEN_TEMPLATE_FIELD_KEYS = new Set(['uniqueCode']);
+const HIDDEN_TEMPLATE_FIELD_KEYS = new Set(['uniqueCode', 'schoolName', 'school']);
 
 function hasTextFieldBinding(els, fieldKey) {
   if (!Array.isArray(els)) return false;
@@ -150,7 +152,17 @@ const DEFAULT_ELEMENTS = () => [
     height: DEFAULT_PHOTO_BOX_HEIGHT_PERCENT,
   },
   // Start with only Name bound by default; other fields are added explicitly via checkboxes.
-  { type: 'text', id: 'name', dataField: 'name', x: 45, y: 24, fontSize: 10, content: '', fontWeight: '700' },
+  {
+    type: 'text',
+    id: 'name',
+    dataField: 'name',
+    x: 45,
+    y: 24,
+    fontSize: 10,
+    content: '',
+    fontWeight: '700',
+    fontFamily: DEFAULT_ID_CARD_FONT_FAMILY,
+  },
 ];
 
 /**
@@ -204,30 +216,6 @@ function mapTemplateElementsToNameDobAddress(elements) {
     out.push(el);
   }
   return out;
-}
-
-function formatDateDMY(input) {
-  if (!input) return '';
-  // Accept Date
-  if (input instanceof Date && !Number.isNaN(input.getTime())) {
-    const dd = String(input.getDate()).padStart(2, '0');
-    const mm = String(input.getMonth() + 1).padStart(2, '0');
-    const yy = String(input.getFullYear());
-    return `${dd}/${mm}/${yy}`;
-  }
-  const s = String(input).trim();
-  if (!s) return '';
-  // ISO like 2026-03-18T... or yyyy-mm-dd
-  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (m) return `${m[3]}/${m[2]}/${m[1]}`;
-  // Already d/m/y or dd/mm/yyyy
-  const m2 = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
-  if (m2) {
-    const dd = String(m2[1]).padStart(2, '0');
-    const mm = String(m2[2]).padStart(2, '0');
-    return `${dd}/${mm}/${m2[3]}`;
-  }
-  return s;
 }
 
 function normalizeValue(v) {
@@ -575,7 +563,9 @@ export default function IdCardCanvasEditor({
       rawVal = extra[key];
     }
     const raw = normalizeValue(rawVal);
-    if (key === 'dateOfBirth') return formatDateDMY(raw);
+    if (key === 'dateOfBirth' || key === 'dob' || key === 'birthDate') {
+      return formatDateDMY(rawVal ?? raw);
+    }
     return raw;
   }, [initialData]);
 
@@ -614,6 +604,7 @@ export default function IdCardCanvasEditor({
     const merged = [];
     for (const def of [...FIELD_DEFS, ...otherFieldDefs, ...extraFieldDefs]) {
       if (!def?.key || seen.has(def.key)) continue;
+      if (HIDDEN_TEMPLATE_FIELD_KEYS.has(def.key)) continue;
       seen.add(def.key);
       merged.push(def);
     }
@@ -696,7 +687,18 @@ export default function IdCardCanvasEditor({
       }
       return [
         ...prev,
-        { type: 'text', id, dataField: fieldKey, x, y, fontSize: 10, content: '', fontWeight: fieldKey === 'name' ? '700' : '400', label },
+        {
+          type: 'text',
+          id,
+          dataField: fieldKey,
+          x,
+          y,
+          fontSize: 10,
+          content: '',
+          fontWeight: fieldKey === 'name' ? '700' : '400',
+          fontFamily: DEFAULT_ID_CARD_FONT_FAMILY,
+          label,
+        },
       ];
     });
   }, [allFieldDefs, nextAutoPosition]);
@@ -932,7 +934,7 @@ export default function IdCardCanvasEditor({
       if (isTypingTarget(e.target)) return;
       e.preventDefault();
 
-      const step = e.altKey ? 0.2 : e.shiftKey ? 2 : 0.8; // percent of card
+      const step = e.altKey ? 0.05 : e.shiftKey ? 0.5 : 0.15; // percent of card
       const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
       const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
 
@@ -1518,53 +1520,162 @@ export default function IdCardCanvasEditor({
                 <div>
                   <div style={{ marginTop: 8 }}>
                     <label className="input-label">Text box width (% of card)</label>
-                    <input
-                      type="range"
-                      min={8}
-                      max={Math.max(8, Math.min(100, Math.floor(100 - selectedEl.x)))}
-                      value={Math.min(
-                        getTextBoxWidthPercentForRender(selectedEl),
-                        Math.max(8, 100 - selectedEl.x)
-                      )}
-                      onChange={(e) => {
-                        const nw = Number(e.target.value);
-                        const maxW = Math.max(8, 100 - selectedEl.x);
-                        const v = Math.max(8, Math.min(maxW, nw));
+                    {(() => {
+                      const maxW = Math.max(8, Math.min(100, Math.floor(100 - selectedEl.x)));
+                      const currentW = Math.round(
+                        Math.min(getTextBoxWidthPercentForRender(selectedEl), Math.max(8, 100 - selectedEl.x))
+                      );
+                      const setWidth = (next) => {
+                        const v = Math.max(8, Math.min(maxW, next));
                         setElements((prev) =>
                           prev.map((x) => (x.id === selectedEl.id ? { ...x, width: v } : x))
                         );
-                      }}
-                    />
-                    <span style={{ marginLeft: 8, fontSize: '0.9rem' }}>
-                      {Math.round(
-                        Math.min(
-                          getTextBoxWidthPercentForRender(selectedEl),
-                          Math.max(8, 100 - selectedEl.x)
-                        )
-                      )}
-                      %
-                    </span>
-                    <p className="text-muted" style={{ margin: '6px 0 0', fontSize: '0.75rem' }}>
-                      Up to {Math.max(8, Math.floor(100 - selectedEl.x))}% (template width from this position)
-                    </p>
+                      };
+                      return (
+                        <>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                            <input
+                              type="range"
+                              min={8}
+                              max={maxW}
+                              value={currentW}
+                              onChange={(e) => setWidth(Number(e.target.value))}
+                              style={{ flex: '1 1 120px', minWidth: 100 }}
+                            />
+                            <span style={{ fontSize: '0.9rem', minWidth: '2.5em' }}>{currentW}%</span>
+                            <div
+                              style={{
+                                display: 'inline-flex',
+                                flexDirection: 'column',
+                                gap: 2,
+                                verticalAlign: 'middle',
+                              }}
+                              aria-label="Adjust text box width"
+                            >
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                title="Increase text box width"
+                                aria-label="Increase text box width"
+                                disabled={currentW >= maxW}
+                                onClick={() => setWidth(currentW + 1)}
+                                style={{
+                                  padding: '0 6px',
+                                  lineHeight: 1.1,
+                                  minWidth: 28,
+                                  fontSize: '0.7rem',
+                                }}
+                              >
+                                ▲
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                title="Decrease text box width"
+                                aria-label="Decrease text box width"
+                                disabled={currentW <= 8}
+                                onClick={() => setWidth(currentW - 1)}
+                                style={{
+                                  padding: '0 6px',
+                                  lineHeight: 1.1,
+                                  minWidth: 28,
+                                  fontSize: '0.7rem',
+                                }}
+                              >
+                                ▼
+                              </button>
+                            </div>
+                          </div>
+                          <p className="text-muted" style={{ margin: '6px 0 0', fontSize: '0.75rem' }}>
+                            Up to {maxW}% (template width from this position)
+                          </p>
+                        </>
+                      );
+                    })()}
                   </div>
                   <div style={{ marginTop: 8 }}>
                     <label className="input-label">Font size</label>
-                    <input
-                      type="range"
-                      min="4"
-                      max="70"
-                      value={selectedEl.fontSize || 10}
-                      onChange={(e) =>
-                        setElements((prev) =>
-                          prev.map((x) =>
-                            x.id === selectedEl.id ? { ...x, fontSize: Number(e.target.value) } : x
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <input
+                        type="range"
+                        min="1"
+                        max="70"
+                        value={selectedEl.fontSize || 10}
+                        onChange={(e) =>
+                          setElements((prev) =>
+                            prev.map((x) =>
+                              x.id === selectedEl.id ? { ...x, fontSize: Number(e.target.value) } : x
+                            )
                           )
-                        )
-                      }
-                    />
-
-                    <span style={{ marginLeft: 8, fontSize: '0.9rem' }}>{selectedEl.fontSize || 10}px</span>
+                        }
+                        style={{ flex: '1 1 120px', minWidth: 100 }}
+                      />
+                      <span style={{ fontSize: '0.9rem', minWidth: '2.5em' }}>
+                        {selectedEl.fontSize || 10}px
+                      </span>
+                      <div
+                        style={{
+                          display: 'inline-flex',
+                          flexDirection: 'column',
+                          gap: 2,
+                          verticalAlign: 'middle',
+                        }}
+                        aria-label="Adjust font size"
+                      >
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          title="Increase font size"
+                          aria-label="Increase font size"
+                          disabled={(selectedEl.fontSize || 10) >= 70}
+                          onClick={() => {
+                            const current = selectedEl.fontSize || 10;
+                            if (current >= 70) return;
+                            setElements((prev) =>
+                              prev.map((x) =>
+                                x.id === selectedEl.id
+                                  ? { ...x, fontSize: Math.min(70, current + 1) }
+                                  : x
+                              )
+                            );
+                          }}
+                          style={{
+                            padding: '0 6px',
+                            lineHeight: 1.1,
+                            minWidth: 28,
+                            fontSize: '0.7rem',
+                          }}
+                        >
+                          ▲
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          title="Decrease font size"
+                          aria-label="Decrease font size"
+                          disabled={(selectedEl.fontSize || 10) <= 1}
+                          onClick={() => {
+                            const current = selectedEl.fontSize || 10;
+                            if (current <= 1) return;
+                            setElements((prev) =>
+                              prev.map((x) =>
+                                x.id === selectedEl.id
+                                  ? { ...x, fontSize: Math.max(1, current - 1) }
+                                  : x
+                              )
+                            );
+                          }}
+                          style={{
+                            padding: '0 6px',
+                            lineHeight: 1.1,
+                            minWidth: 28,
+                            fontSize: '0.7rem',
+                          }}
+                        >
+                          ▼
+                        </button>
+                      </div>
+                    </div>
                   </div>
                   <div style={{ marginTop: 10 }}>
                     <label className="input-label" htmlFor="idcard-text-in-box-align">
@@ -1899,6 +2010,7 @@ export default function IdCardCanvasEditor({
             )}
             {allFieldDefs.map((f) => {
               if (NON_IMPORT_FIELD_KEYS.has(f.key)) return null;
+              if (HIDDEN_TEMPLATE_FIELD_KEYS.has(f.key)) return null;
               // Only show fields that have actual values in the student data
               const val = getFieldValue(f.key);
               const hasValue = normalizeValue(val).trim() !== '';

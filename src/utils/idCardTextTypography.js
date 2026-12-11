@@ -11,6 +11,9 @@ export function isTextElementBold(el) {
   );
 }
 
+/** Default font for new template text fields (dropdown key). */
+export const DEFAULT_ID_CARD_FONT_FAMILY = 'cambria';
+
 /** Dropdown options — {@link el.fontFamily} stores the `value` key; CSS stacks are cross-platform */
 export const ID_CARD_FONT_FAMILY_OPTIONS = [
   { value: '', label: 'Default (system)' },
@@ -219,7 +222,7 @@ export const ID_CARD_TEXT_REF_WIDTH_PERCENT = 42;
 export function getCanvasTextEffectiveFontSizePx(el, _widthPercent) {
   if (el?.type !== 'text') return 10;
   const base = typeof el.fontSize === 'number' && el.fontSize > 0 ? el.fontSize : 10;
-  return Math.round(Math.max(4, base));
+  return Math.round(Math.max(1, base));
 }
 
 /** CSS object for text elements — editor canvas and IdCardRenderer must match */

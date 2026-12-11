@@ -274,7 +274,7 @@ export default function CreateSchoolForm({ onSuccess, onCancel, onExcelSuccess, 
             </div>
           </>
         )}
-        {/* Dimension (Height & Width) - shown for Create Project */}
+        {/* Project Type section temporarily hidden from Create Project modal
         {labelAsProject && (
           <div style={{ marginBottom: 16 }}>
             <label className="input-label" style={{ display: 'block', marginBottom: 8 }}>Project Type</label>
@@ -302,6 +302,8 @@ export default function CreateSchoolForm({ onSuccess, onCancel, onExcelSuccess, 
             </div>
           </div>
         )}
+        */}
+        {/* Dimension (Height & Width) - shown for Create Project */}
         {labelAsProject && (
           <div className="create-form-dimension-row" style={{ marginBottom: 16 }}>
             <label className="input-label" style={{ display: 'block', marginBottom: 8 }}>Dimension (optional)</label>
