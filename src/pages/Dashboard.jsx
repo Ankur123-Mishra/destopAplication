@@ -35,6 +35,7 @@ import {
   getAssignedSchools as getOnlineSchools,
   deletePhotographerSchool as deleteOnlineSchool,
 } from '../api/network_backend';
+import { exportOnlineProjectToFolder } from '../utils/projectExport';
 
 const defaultStats = {
   assignedSchools: 0,
@@ -82,6 +83,7 @@ export default function Dashboard() {
       return null;
     }
   };
+  
   const writeCache = (mode, payload) => {
     try {
       sessionStorage.setItem(makeCacheKey(mode), JSON.stringify(payload));
@@ -89,7 +91,7 @@ export default function Dashboard() {
       // ignore cache write failures (storage full / private mode)
     }
   };
-
+  
   const [viewMode, setViewMode] = useState('offline'); // online | offline
   const initialCache = readCache('offline');
   const [stats, setStats] = useState(initialCache?.stats ?? defaultStats);
@@ -105,7 +107,7 @@ export default function Dashboard() {
   const projectFolderInputRef = useRef(null);
   const pendingPhotoFilesRef = useRef([]);
   pendingPhotoFilesRef.current = pendingPhotoFiles;
-
+  
   const focusProjectNameInput = () => {
     const modal = document.querySelector('.create-project-modal');
     const projectNameInput = modal?.querySelector('input[data-project-name-input="true"]');
@@ -114,7 +116,7 @@ export default function Dashboard() {
     projectNameInput.readOnly = false;
     projectNameInput.focus();
   };
-
+  
   useEffect(() => {
     let cancelled = false;
     async function load() {
@@ -518,6 +520,32 @@ export default function Dashboard() {
                         ) : (
                           <span className="school-synced-label" title="Already synced to server">Synced</span>
                         )
+                      )}
+                      {viewMode === 'online' && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={async (e) => {
+                            e.stopPropagation();
+                            try {
+                              const r = await exportOnlineProjectToFolder(
+                                school._id || school.id,
+                                (m) => console.log(m),
+                              );
+                              if (r?.success) {
+                                alert(
+                                  `Exported to ${r.folderPath}${
+                                    r.failed.length ? ` (${r.failed.length} images failed)` : ''
+                                  }`,
+                                );
+                              }
+                            } catch (err) {
+                              setError(err?.message || 'Export failed');
+                            }
+                          }}
+                        >
+                          Export
+                        </button>
                       )}
                       <button
                         type="button"

@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('electron', {
   selectFolder: () => ipcRenderer.invoke('select-folder'),
   selectOutputFolder: () => ipcRenderer.invoke('select-output-folder'),
+  writeExportFile: (payload) => ipcRenderer.invoke('write-export-file', payload),
   saveJpegExportFolder: (payload) =>
     ipcRenderer.invoke('save-jpeg-export-folder', payload),
   ensureJpegExportDir: (payload) =>
