@@ -636,6 +636,40 @@ ipcMain.handle('select-output-folder', async () => {
   }
 });
 
+ipcMain.handle('write-export-file', async (event, payload) => {
+  try {
+    const { directoryPath, filename, dataBytes } = payload || {};
+    if (!directoryPath || !filename || dataBytes == null) {
+      return { success: false, error: 'Invalid file payload' };
+    }
+    const name = path.basename(String(filename)).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_');
+    if (!name) {
+      return { success: false, error: 'Invalid file name' };
+    }
+    let buffer;
+    if (Buffer.isBuffer(dataBytes)) {
+      buffer = dataBytes;
+    } else if (dataBytes instanceof Uint8Array) {
+      buffer = Buffer.from(dataBytes.buffer, dataBytes.byteOffset, dataBytes.byteLength);
+    } else if (dataBytes instanceof ArrayBuffer) {
+      buffer = Buffer.from(dataBytes);
+    } else if (ArrayBuffer.isView(dataBytes)) {
+      buffer = Buffer.from(dataBytes.buffer, dataBytes.byteOffset, dataBytes.byteLength);
+    } else if (dataBytes?.type === 'Buffer' && Array.isArray(dataBytes.data)) {
+      buffer = Buffer.from(dataBytes.data);
+    } else if (Array.isArray(dataBytes)) {
+      buffer = Buffer.from(dataBytes);
+    } else {
+      buffer = Buffer.from(dataBytes.buffer || dataBytes, dataBytes.byteOffset, dataBytes.byteLength);
+    }
+    await fs.writeFile(path.join(directoryPath, name), buffer);
+    return { success: true };
+  } catch (error) {
+    console.error('write-export-file:', error);
+    return { success: false, error: error.message };
+  }
+});
+
 ipcMain.handle('create-class-folders', async (event, payload) => {
 try {
 const { parentFolderPath, folderNames } = payload || {};

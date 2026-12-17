@@ -38,8 +38,8 @@ export default function CreateSchoolForm({ onSuccess, onCancel, onExcelSuccess, 
   const creatingMsg = labelAsProject ? 'Creating project…' : 'Creating school…';
   const [schoolName, setSchoolName] = useState('');
   const [address, setAddress] = useState('');
-  const [dimensionHeight, setDimensionHeight] = useState('56');
-  const [dimensionWidth, setDimensionWidth] = useState('88');
+  const [dimensionHeight, setDimensionHeight] = useState('88');
+  const [dimensionWidth, setDimensionWidth] = useState('56');
   const [dimensionUnit, setDimensionUnit] = useState('mm');
   const [projectType, setProjectType] = useState('idCard');
   const [allowedMobilesStr, setAllowedMobilesStr] = useState('');
@@ -303,32 +303,11 @@ export default function CreateSchoolForm({ onSuccess, onCancel, onExcelSuccess, 
           </div>
         )}
         */}
-        {/* Dimension (Height & Width) - shown for Create Project */}
+        {/* Dimension (Width & Height) - shown for Create Project */}
         {labelAsProject && (
           <div className="create-form-dimension-row" style={{ marginBottom: 16 }}>
             <label className="input-label" style={{ display: 'block', marginBottom: 8 }}>Dimension (optional)</label>
             <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-              <div>
-                <label className="text-muted" style={{ fontSize: '0.85rem', marginRight: 6 }}>Height</label>
-                <input
-                  type="text"
-                  className="input-field"
-                  value={dimensionHeight}
-                  onChange={(e) => setDimensionHeight(e.target.value)}
-                  placeholder="5.5"
-                  style={{ width: 100 }}
-                />
-              </div>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={handleSwapDimensions}
-                title="Swap height and width"
-                aria-label="Swap height and width"
-                style={{ padding: '6px 10px', marginBottom: 2 }}
-              >
-                ⇄
-              </button>
               <div>
                 <label className="text-muted" style={{ fontSize: '0.85rem', marginRight: 6 }}>Width</label>
                 <input
@@ -336,7 +315,28 @@ export default function CreateSchoolForm({ onSuccess, onCancel, onExcelSuccess, 
                   className="input-field"
                   value={dimensionWidth}
                   onChange={(e) => setDimensionWidth(e.target.value)}
-                  placeholder="9"
+                  placeholder="56"
+                  style={{ width: 100 }}
+                />
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={handleSwapDimensions}
+                title="Swap width and height"
+                aria-label="Swap width and height"
+                style={{ padding: '6px 10px', marginBottom: 2 }}
+              >
+                ⇄
+              </button>
+              <div>
+                <label className="text-muted" style={{ fontSize: '0.85rem', marginRight: 6 }}>Height</label>
+                <input
+                  type="text"
+                  className="input-field"
+                  value={dimensionHeight}
+                  onChange={(e) => setDimensionHeight(e.target.value)}
+                  placeholder="88"
                   style={{ width: 100 }}
                 />
               </div>

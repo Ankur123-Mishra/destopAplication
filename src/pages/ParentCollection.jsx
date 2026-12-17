@@ -121,7 +121,7 @@ export default function ParentCollection() {
   const [submissionsLoading, setSubmissionsLoading] = useState(false);
   const [collectionSchoolLabel, setCollectionSchoolLabel] = useState('');
   const [projectName, setProjectName] = useState('');
-  const [expiresInDays, setExpiresInDays] = useState('180');
+  const [expiresInDays, setExpiresInDays] = useState('30');
   const [lastCreatedLink, setLastCreatedLink] = useState('');
   const [lastCreatedTemplateInfo, setLastCreatedTemplateInfo] = useState(null);
   const [creating, setCreating] = useState(false);
@@ -276,7 +276,7 @@ export default function ParentCollection() {
       const payload = {
         projectName: toTitleCaseLabel(projectName).trim(),
         fields,
-        expiresInDays: Number.parseInt(expiresInDays, 10) || 180,
+        expiresInDays: Number.parseInt(expiresInDays, 10) || 30,
         collectionSchoolLabel: toTitleCaseLabel(collectionSchoolLabel).trim() || undefined,
       };
 

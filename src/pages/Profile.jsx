@@ -5,10 +5,33 @@ import Header from '../components/Header';
 import { getToken } from '../api/authStorage';
 import { API_BASE_URL } from '../api/config';
 
+function readNumber(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) {
+    return Number(value);
+  }
+  return null;
+}
+
+function formatPoints(value) {
+  if (value == null) return 'Not available';
+  return value.toLocaleString('en-IN');
+}
+
+function getProfilePayload(data) {
+  if (!data || typeof data !== 'object') return { photographer: null, wallet: null };
+  const nested = data.data && typeof data.data === 'object' ? data.data : null;
+  return {
+    photographer: data.photographer ?? nested?.photographer ?? null,
+    wallet: data.wallet ?? nested?.wallet ?? null,
+  };
+}
+
 export default function Profile() {
   const navigate = useNavigate();
   const { user, logout } = useApp();
   const [profile, setProfile] = useState(null);
+  const [wallet, setWallet] = useState(null);
   const [loading, setLoading] = useState(true);
 
   const handleLogout = () => {
@@ -30,7 +53,9 @@ export default function Profile() {
           }
         });
         const data = await response.json();
-        setProfile(data.photographer);
+        const payload = getProfilePayload(data);
+        setProfile(payload.photographer);
+        setWallet(payload.wallet);
       } catch (error) {
         console.error('Error fetching profile:', error);
       } finally {
@@ -113,6 +138,48 @@ export default function Profile() {
             </div>
           </div>
           
+          {(profile || wallet) && (
+            <div>
+              <h3 style={{ marginBottom: 20, color: 'var(--accent)', fontSize: '1.5rem', borderBottom: '2px solid var(--accent)', paddingBottom: 8 }}>Points</h3>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>
+                <div style={{
+                  flex: '1 1 300px',
+                  background: 'var(--bg-secondary)',
+                  borderRadius: '12px',
+                  padding: '20px',
+                  border: '1px solid rgba(255,255,255,0.1)',
+                  boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 16
+                }}>
+                  <div style={{ fontSize: '2rem' }}>📉</div>
+                  <div>
+                    <div style={{ fontWeight: 'bold', marginBottom: 4, color: 'var(--text)' }}>Points Used</div>
+                    <div style={{ color: 'var(--text-muted)' }}>{formatPoints(readNumber(wallet?.totalUsed))}</div>
+                  </div>
+                </div>
+                <div style={{
+                  flex: '1 1 300px',
+                  background: 'var(--bg-secondary)',
+                  borderRadius: '12px',
+                  padding: '20px',
+                  border: '1px solid rgba(255,255,255,0.1)',
+                  boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 16
+                }}>
+                  <div style={{ fontSize: '2rem' }}>💰</div>
+                  <div>
+                    <div style={{ fontWeight: 'bold', marginBottom: 4, color: 'var(--text)' }}>Points Remaining</div>
+                    <div style={{ color: 'var(--text-muted)' }}>{formatPoints(readNumber(wallet?.remainingBalance) ?? readNumber(wallet?.pointsBalance))}</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
           {profile && (
             <div>
               <h3 style={{ marginBottom: 20, color: 'var(--accent)', fontSize: '1.5rem', borderBottom: '2px solid var(--accent)', paddingBottom: 8 }}>Account Details</h3>

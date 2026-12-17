@@ -35,6 +35,7 @@ import {
   getAssignedSchools as getOnlineSchools,
   deletePhotographerSchool as deleteOnlineSchool,
 } from '../api/network_backend';
+import { exportOnlineProjectToFolder } from '../utils/projectExport';
 
 const defaultStats = {
   assignedSchools: 0,
@@ -99,6 +100,7 @@ export default function Dashboard() {
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [createModalVersion, setCreateModalVersion] = useState(0);
   const [deletingSchoolId, setDeletingSchoolId] = useState(null);
+  const [exportingSchoolId, setExportingSchoolId] = useState(null);
   const [deleteConfirmTargetId, setDeleteConfirmTargetId] = useState(null);
   const [pendingPhotoFiles, setPendingPhotoFiles] = useState([]);
   const [projectFolderExcel, setProjectFolderExcel] = useState(null);
@@ -317,6 +319,31 @@ export default function Dashboard() {
     setDeleteConfirmTargetId(id);
   };
 
+  const handleExportOnlineSchool = async (school, e) => {
+    if (e) e.stopPropagation();
+    const id = school?._id || school?.id;
+    if (!id || exportingSchoolId) return;
+    setError('');
+    setExportingSchoolId(id);
+    try {
+      const result = await exportOnlineProjectToFolder(id, (message) => {
+        console.log(message);
+      });
+      if (result?.success) {
+        const failedCount = Array.isArray(result.failed) ? result.failed.length : 0;
+        alert(
+          `Exported to ${result.folderPath}${
+            failedCount ? ` (${failedCount} images failed)` : ''
+          }`,
+        );
+      }
+    } catch (err) {
+      setError(err?.message || 'Export failed');
+    } finally {
+      setExportingSchoolId(null);
+    }
+  };
+
   const cancelDeleteSchool = () => {
     setDeleteConfirmTargetId(null);
   };
@@ -519,10 +546,21 @@ export default function Dashboard() {
                           <span className="school-synced-label" title="Already synced to server">Synced</span>
                         )
                       )}
+                      {viewMode === 'online' && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm school-export-btn"
+                          disabled={exportingSchoolId === (school._id || school.id) || isSyncing}
+                          onClick={(e) => handleExportOnlineSchool(school, e)}
+                          title="Export this project to a folder"
+                        >
+                          {exportingSchoolId === (school._id || school.id) ? 'Exporting...' : 'Export'}
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="btn btn-secondary btn-sm school-delete-btn"
-                        disabled={deletingSchoolId === (school._id || school.id) || isSyncing}
+                        disabled={deletingSchoolId === (school._id || school.id) || isSyncing || exportingSchoolId}
                         onClick={(e) => handleDeleteSchool(school._id || school.id, e)}
                         title="Delete School"
                       >
@@ -636,6 +674,16 @@ export default function Dashboard() {
           gap: 8px;
           flex-shrink: 0;
           margin-left: 12px;
+        }
+        .school-export-btn {
+          color: #c9f5d4;
+          border-color: rgba(46, 204, 113, 0.55);
+          background: rgba(46, 204, 113, 0.14);
+        }
+        .school-export-btn:hover:not(:disabled) {
+          color: #fff;
+          background: rgba(46, 204, 113, 0.25);
+          border-color: rgba(46, 204, 113, 0.8);
         }
         .school-sync-btn {
           color: #b8e0ff;
