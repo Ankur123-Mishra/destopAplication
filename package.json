@@ -288,13 +288,15 @@
     "start": "electron .",
     "start:prod": "npm run build && electron .",
     "pack": "npm run build && electron-builder",
-    "pack:win": "npm run build && electron-builder --win",
+    "pack:win": "npm run build && node scripts/apply-nsis-uninstaller-fix.js && set CSC_IDENTITY_AUTO_DISCOVERY=false&& electron-builder --win --x64",
     "pack:mac": "npm run build && electron-builder --mac",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "build": {
     "appId": "com.schoolid.photographerdesktop",
     "productName": "Photographer Desktop",
+    "executableName": "PhotographerDesktop",
+    "artifactName": "PhotographerDesktop-Setup-${version}.${ext}",
     "forceCodeSigning": false,
     "directories": {
       "output": "release"
@@ -306,9 +308,15 @@
     ],
     "win": {
       "target": [
-        "nsis"
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
       ],
-      "signAndEditExecutable": false
+      "signAndEditExecutable": false,
+      "verifyUpdateCodeSignature": false
     },
     "mac": {
       "target": [
@@ -318,9 +326,18 @@
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "allowElevation": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "unicode": true,
+      "deleteAppDataOnUninstall": false
     }
   },
   "author": "",
-  "license": "ISC"
+  "license": "ISC",
+  "optionalDependencies": {
+    "@rollup/rollup-win32-x64-msvc": "^4.71.0"
+  }
 }
