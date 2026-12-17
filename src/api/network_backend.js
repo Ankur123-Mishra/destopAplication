@@ -427,3 +427,13 @@ export async function bulkSaveTemplates(templateId, studentIds) {
     results,
   };
 }
+
+export async function getSchoolExportData(schoolId) {
+  const res = await fetch(
+    `${API_BASE_URL}/api/photographer/schools/${encodeURIComponent(schoolId)}/export`,
+    { method: "GET", headers: authHeaders() },
+  );
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.message || data?.error || "Export failed");
+  return data;
+}

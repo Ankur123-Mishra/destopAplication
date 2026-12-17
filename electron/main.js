@@ -622,6 +622,21 @@ return { success: false, error: error.message };
 }
 });
 
+ipcMain.handle('write-export-file', async (event, payload) => {
+  try {
+    const { directoryPath, filename, dataBytes } = payload || {};
+    if (!directoryPath || !filename || !dataBytes) {
+      return { success: false, error: 'Invalid file payload' };
+    }
+    const name = path.basename(String(filename)).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_');
+    const buffer = Buffer.from(dataBytes.buffer || dataBytes, dataBytes.byteOffset, dataBytes.byteLength);
+    await fs.writeFile(path.join(directoryPath, name), buffer);
+    return { success: true };
+  } catch (error) {
+    return { success: false, error: error.message };
+  }
+});
+
 ipcMain.handle('create-class-folders', async (event, payload) => {
 try {
 const { parentFolderPath, folderNames } = payload || {};
