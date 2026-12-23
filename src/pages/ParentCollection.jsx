@@ -95,6 +95,12 @@ function formatFieldsSummary(fields) {
   return `${fields.length} dynamic field(s)`;
 }
 
+function formatFieldTypeLabel(fieldType) {
+  if (fieldType === 'yesno') return 'Yes/No';
+  if (!fieldType) return '';
+  return fieldType;
+}
+
 /** Title-case each word for field labels (e.g. "mother name" → "Mother Name"). Preserves leading/trailing spaces so spaces work while typing. */
 function toTitleCaseLabel(str) {
   if (str == null || typeof str !== 'string') return '';
@@ -625,7 +631,7 @@ export default function ParentCollection() {
                         <span className="config-card-title">{field.label}</span>
                         <div className="config-card-badges" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                           {field.isRequired && <span className="badge-mini req">Required</span>}
-                          <span className="badge-mini type">{field.fieldType}</span>
+                          <span className="badge-mini type">{formatFieldTypeLabel(field.fieldType)}</span>
                           <div
                             onClick={() => field.isCustom ? removeField(field.key) : toggleField(field.key)}
                             style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', color: '#94a3b8', padding: '2px', transition: 'color 0.2s' }}
@@ -665,6 +671,7 @@ export default function ParentCollection() {
                             <option value="text">Text</option>
                             <option value="date">Date</option>
                             <option value="number">Number</option>
+                            <option value="yesno">Yes/No</option>
                           </select>
                         </div>
                         <div
@@ -1264,7 +1271,7 @@ export default function ParentCollection() {
 
         .config-card-body {
           display: grid;
-          grid-template-columns: 1fr 80px;
+          grid-template-columns: 1fr 110px;
           gap: 10px;
           align-items: flex-end;
         }
