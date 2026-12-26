@@ -716,8 +716,9 @@ export async function bulkUploadStudentsXls(schoolId, file, options = {}) {
 
           if (!clsStr && !divStr && !getCol(row, "Student Name")) continue; // Skip empty rows
 
-          const className = clsStr ? titleCaseWords(clsStr) : "Class";
-          const section = divStr ? titleCaseWords(divStr) : "";
+          // Keep class/section labels exactly as written in Excel (e.g. "LKG", "UKG", "Jr. KG").
+          const className = clsStr || "Class";
+          const section = divStr || "";
 
           let classNameKey = `${className}`;
           if (section) classNameKey += `_${section}`;

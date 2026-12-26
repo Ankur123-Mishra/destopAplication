@@ -37,7 +37,7 @@ const FIELD_DEFS = [
   { key: 'house', label: 'House' },
   { key: 'bus', label: 'Bus' },
   { key: 'marking', label: 'Marking' },
-  { key: 'photoNo', label: 'Photo No' },
+  // { key: 'photoNo', label: 'Photo No' },
 ];
 
 /** App/DB metadata — not Excel columns; never show in template field list or “Bind to student field”. */
@@ -79,7 +79,33 @@ const NON_IMPORT_FIELD_KEYS = new Set([
   'serial',
 ]);
 
-const HIDDEN_TEMPLATE_FIELD_KEYS = new Set(['uniqueCode', 'schoolName', 'school']);
+const HIDDEN_TEMPLATE_FIELD_KEYS = new Set([
+  'uniqueCode',
+  'schoolName',
+  'school',
+  'photoNo',
+  'photoNumber',
+  'cn',
+  'CN',
+  'Cn',
+]);
+
+/** Ignore case / spaces / dots so Excel extras like "CN" or "Photo.No" stay hidden. */
+function normalizeTemplateFieldKey(key) {
+  return String(key ?? '')
+    .replace(/[\s._-]+/g, '')
+    .toLowerCase();
+}
+
+const HIDDEN_TEMPLATE_FIELD_NORMS = new Set(
+  [...HIDDEN_TEMPLATE_FIELD_KEYS, 'photoNo', 'photoNumber', 'cn'].map(normalizeTemplateFieldKey),
+);
+
+function isHiddenTemplateFieldKey(key) {
+  if (key == null || key === '') return false;
+  if (HIDDEN_TEMPLATE_FIELD_KEYS.has(key)) return true;
+  return HIDDEN_TEMPLATE_FIELD_NORMS.has(normalizeTemplateFieldKey(key));
+}
 
 function hasTextFieldBinding(els, fieldKey) {
   if (!Array.isArray(els)) return false;
@@ -574,7 +600,12 @@ export default function IdCardCanvasEditor({
     if (!extra || typeof extra !== 'object') return [];
     const baseKeys = new Set(FIELD_DEFS.map((d) => d.key));
     return Object.keys(extra)
-      .filter((k) => !baseKeys.has(k) && !NON_IMPORT_FIELD_KEYS.has(k))
+      .filter(
+        (k) =>
+          !baseKeys.has(k) &&
+          !NON_IMPORT_FIELD_KEYS.has(k) &&
+          !isHiddenTemplateFieldKey(k),
+      )
       .map((k) => ({ key: k, label: humanizeFieldLabel(k) || String(k) }));
   }, [initialData]);
 
@@ -585,7 +616,7 @@ export default function IdCardCanvasEditor({
     const out = [];
     for (const [k, v] of Object.entries(src)) {
       if (exclude.has(k) || baseKeys.has(k)) continue;
-      if (HIDDEN_TEMPLATE_FIELD_KEYS.has(k)) continue;
+      if (isHiddenTemplateFieldKey(k)) continue;
       if (v == null) continue;
       if (v instanceof Date) {
         out.push({ key: k, label: humanizeFieldLabel(k) || k });
@@ -604,7 +635,7 @@ export default function IdCardCanvasEditor({
     const merged = [];
     for (const def of [...FIELD_DEFS, ...otherFieldDefs, ...extraFieldDefs]) {
       if (!def?.key || seen.has(def.key)) continue;
-      if (HIDDEN_TEMPLATE_FIELD_KEYS.has(def.key)) continue;
+      if (isHiddenTemplateFieldKey(def.key)) continue;
       seen.add(def.key);
       merged.push(def);
     }
@@ -732,7 +763,7 @@ export default function IdCardCanvasEditor({
 
   const addAllFields = useCallback(() => {
     allFieldDefs.forEach((f) => {
-      if (HIDDEN_TEMPLATE_FIELD_KEYS.has(f.key)) return;
+      if (isHiddenTemplateFieldKey(f.key)) return;
       const val = normalizeValue(getFieldValue(f.key)).trim();
       if (val) addFieldElement(f.key);
     });
@@ -894,7 +925,20 @@ export default function IdCardCanvasEditor({
     setSelectedId(null);
   };
 
-  // Keyboard: Arrow keys = nudge selected element; B = bold toggle for text (edit mode only).
+  const removeSelectedFieldFromTemplate = useCallback(() => {
+    const sid = selectedIdRef.current;
+    if (!sid) return;
+    const sel = elementsRef.current.find((el) => el.id === sid);
+    // Only text fields are placed/removed via template field checkboxes; keep photo / house badge.
+    if (!sel || sel.type !== 'text') return;
+    setElements((prev) => prev.filter((el) => el.id !== sid));
+    setSelectedId(null);
+  }, []);
+
+  const removeSelectedFieldFromTemplateRef = useRef(removeSelectedFieldFromTemplate);
+  removeSelectedFieldFromTemplateRef.current = removeSelectedFieldFromTemplate;
+
+  // Keyboard: Arrow keys = nudge selected element; B = bold toggle; Ctrl/Cmd+Z = remove selected field.
   useEffect(() => {
     if (showPreview) return;
     if (!selectedId) return;
@@ -913,6 +957,18 @@ export default function IdCardCanvasEditor({
     };
 
     const onKeyDown = (e) => {
+      // Ctrl/Cmd+Z — remove the selected field from the template (same as unchecking it).
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'z' || e.key === 'Z' || e.code === 'KeyZ')) {
+        if (isTextEntryTarget(e.target)) return;
+        const sid = selectedIdRef.current;
+        const sel = elementsRef.current.find((el) => el.id === sid);
+        if (!sel || sel.type !== 'text') return;
+        e.preventDefault();
+        e.stopPropagation();
+        removeSelectedFieldFromTemplateRef.current();
+        return;
+      }
+
       // Bold toggle — same as “Font style → Bold” (selected text element only).
       if (e.key === 'b' || e.key === 'B') {
         if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -977,7 +1033,7 @@ export default function IdCardCanvasEditor({
 
   const bindFieldDefs = useMemo(() => {
     const withValue = allFieldDefs.filter((f) => {
-      if (HIDDEN_TEMPLATE_FIELD_KEYS.has(f.key)) return false;
+      if (isHiddenTemplateFieldKey(f.key)) return false;
       if (NON_IMPORT_FIELD_KEYS.has(f.key)) return false;
       return String(getFieldValue(f.key) || '').trim() !== '';
     });
@@ -985,6 +1041,7 @@ export default function IdCardCanvasEditor({
     if (
       selectedKey &&
       !NON_IMPORT_FIELD_KEYS.has(selectedKey) &&
+      !isHiddenTemplateFieldKey(selectedKey) &&
       !withValue.some((f) => f.key === selectedKey)
     ) {
       withValue.push({ key: selectedKey, label: humanizeFieldLabel(selectedKey) || selectedKey });
@@ -1946,6 +2003,7 @@ export default function IdCardCanvasEditor({
             </div>
             <p className="text-muted" style={{ marginTop: 8, marginBottom: 0 }}>
               Select which student details should appear on the template. Uncheck to remove before uploading.
+              Click a field on the card, then press Ctrl+Z to remove it from the template.
             </p>
           </div>
 
@@ -2010,7 +2068,7 @@ export default function IdCardCanvasEditor({
             )}
             {allFieldDefs.map((f) => {
               if (NON_IMPORT_FIELD_KEYS.has(f.key)) return null;
-              if (HIDDEN_TEMPLATE_FIELD_KEYS.has(f.key)) return null;
+              if (isHiddenTemplateFieldKey(f.key)) return null;
               // Only show fields that have actual values in the student data
               const val = getFieldValue(f.key);
               const hasValue = normalizeValue(val).trim() !== '';
