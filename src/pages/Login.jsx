@@ -23,13 +23,13 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [resendCooldown, setResendCooldown] = useState(0);
-
+ 
   useEffect(() => {
     if (resendCooldown <= 0) return;
     const t = setTimeout(() => setResendCooldown((c) => c - 1), 1000);
     return () => clearTimeout(t);
   }, [resendCooldown]);
-
+ 
   useEffect(() => {
     if (!authReady) return;
     if (user && getToken()) {
@@ -41,7 +41,7 @@ export default function Login() {
     setError("");
     setMobile(normalizeMobile(e.target.value));
   };
-
+ 
   const sendOtp = async () => {
     const digits = mobile.replace(/\D/g, "");
     if (digits.length !== 10) {
@@ -61,7 +61,7 @@ export default function Login() {
       setLoading(false);
     }
   };
-
+  
   const handleVerifyOtp = async (e) => {
     e.preventDefault();
     if (otp.length !== OTP_LENGTH) {
@@ -113,7 +113,7 @@ export default function Login() {
     setOtp("");
     setError("");
   };
-
+  
   const handleSkipLogin = () => {
     const mockUser = {
       id: "offline-user",

@@ -3,8 +3,11 @@ node_modules/
 
 # Build outputs
 dist/
-build/
+build/*
+!build/icon.ico
+!build/icon.png
 out/
+.cache/
 
 # Environment variables
 .env

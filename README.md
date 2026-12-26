@@ -45,7 +45,7 @@ Requires `npm run build` first (bundles the Vite `dist/` folder).
 
 | Platform | Command | Notes |
 |----------|---------|--------|
-| Windows | `npm run pack:win` | Produces NSIS installer under `release/` |
+| Windows installer | `npm run pack:win` | Produces `release/PhotographerDesktop-Setup-*.exe`. Works on Windows and macOS. |
 | macOS | `npm run pack:mac` | Produces `.dmg` under `release/` — run on a Mac (Apple code signing may apply) |
 | Current OS | `npm run pack` | Builds for the OS you run the command on |
 
@@ -53,7 +53,7 @@ Requires `npm run build` first (bundles the Vite `dist/` folder).
 
 - **Dock / taskbar:** On macOS, closing all windows does not quit the app by default; use **Quit** from the menu or `Cmd+Q`. On Windows, closing the window exits the app.
 - **Re-open window:** On macOS, clicking the dock icon creates a new window again (`activate` handler). Same codebase path for both platforms.
-- **Packaging:** Run `npm run pack:win` on Windows for an NSIS installer. Run `npm run pack:mac` on a Mac for a `.dmg` (electron-builder cannot build macOS installers on Windows).
+- **Packaging:** Run `npm run pack:win` to create the Windows Setup EXE (install and uninstall). Run `npm run pack:mac` on a Mac for a `.dmg` (electron-builder cannot build macOS installers on Windows).
 
 ## Troubleshooting
 

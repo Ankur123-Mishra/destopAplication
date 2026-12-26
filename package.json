@@ -288,7 +288,7 @@
     "start": "electron .",
     "start:prod": "npm run build && electron .",
     "pack": "npm run build && electron-builder",
-    "pack:win": "npm run build && node scripts/apply-nsis-uninstaller-fix.js && set CSC_IDENTITY_AUTO_DISCOVERY=false&& electron-builder --win --x64",
+    "pack:win": "node scripts/pack-win.js",
     "pack:mac": "npm run build && electron-builder --mac",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
@@ -298,8 +298,14 @@
     "executableName": "PhotographerDesktop",
     "artifactName": "PhotographerDesktop-Setup-${version}.${ext}",
     "forceCodeSigning": false,
+    "icon": "build/icon.ico",
+    "asarUnpack": [
+      "**/*.node",
+      "**/node_modules/canvas/**"
+    ],
     "directories": {
-      "output": "release"
+      "output": "release",
+      "buildResources": "build"
     },
     "files": [
       "dist/**/*",
@@ -307,6 +313,7 @@
       "package.json"
     ],
     "win": {
+      "icon": "build/icon.ico",
       "target": [
         {
           "target": "nsis",
@@ -332,7 +339,11 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "unicode": true,
-      "deleteAppDataOnUninstall": false
+      "deleteAppDataOnUninstall": false,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "shortcutName": "Photographer Desktop",
+      "uninstallDisplayName": "Photographer Desktop"
     }
   },
   "author": "",
