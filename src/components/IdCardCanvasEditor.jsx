@@ -247,7 +247,7 @@ function mapTemplateElementsToNameDobAddress(elements) {
 function normalizeValue(v) {
   if (v == null) return '';
   if (typeof v === 'string') return v;
-  if (v instanceof Date && !Number.isNaN(v.getTime())) return v.toISOString().slice(0, 10);
+  if (v instanceof Date && !Number.isNaN(v.getTime())) return formatDateDMY(v);
   return String(v);
 }
 

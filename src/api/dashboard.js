@@ -12,7 +12,7 @@ import {
   normalizeColorCodeBasename,
   getStudentColorCodeImageUrl,
 } from '../utils/imageUpload';
-import { normalizeDobValue } from '../utils/formatDate';
+import { isExcelDateSerial, normalizeDobValue } from '../utils/formatDate';
 
 export { sortStudentsByExcelRowOrder };
 
@@ -606,11 +606,13 @@ export async function bulkUploadStudentsXls(schoolId, file, options = {}) {
       try {
         if (typeof onUploadProgress === 'function') onUploadProgress(40);
         const data = new Uint8Array(e.target.result);
-        // cellDates: true → Excel date cells become JS Date (not serials like 44856)
-        const workbook = XLSX.read(data, { type: 'array', cellDates: true });
+        // Keep Excel dates as serials. SheetJS cellDates Date objects are often
+        // 23:59:50 of the previous day in IST (V8 timezone bug), which made DOB
+        // show one day early on the template and ID card preview.
+        const workbook = XLSX.read(data, { type: 'array', cellDates: false });
         const sheetName = workbook.SheetNames[0];
         const worksheet = workbook.Sheets[sheetName];
-        const json = XLSX.utils.sheet_to_json(worksheet, { defval: "" });
+        const json = XLSX.utils.sheet_to_json(worksheet, { defval: "", raw: true });
 
         if (typeof onUploadProgress === 'function') onUploadProgress(60);
 
@@ -651,6 +653,7 @@ export async function bulkUploadStudentsXls(schoolId, file, options = {}) {
             'studentno',
             'gender',
             'birthdate',
+            'dateofbirth',
             'dob',
             'class',
             'classname',
@@ -777,7 +780,12 @@ export async function bulkUploadStudentsXls(schoolId, file, options = {}) {
             const norm = String(header || '').replace(/[\s._]+/g, '').toLowerCase();
             if (!norm || knownColumnNorms.has(norm)) return;
             if (value == null) return;
-            const stringValue = String(value).trim();
+            const headerLooksLikeDate = /dob|birth|date/i.test(String(header || ''));
+            const stringValue = (
+              value instanceof Date || (headerLooksLikeDate && isExcelDateSerial(value))
+                ? normalizeDobValue(value)
+                : String(value)
+            ).trim();
             if (!stringValue) return;
             const fieldKey = toExtraFieldKey(header);
             if (!fieldKey) return;

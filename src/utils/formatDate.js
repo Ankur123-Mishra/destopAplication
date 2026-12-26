@@ -1,6 +1,10 @@
 /**
  * Excel stores dates as serial day counts (e.g. 44856 → 22-10-2022).
  * SheetJS often returns those raw numbers when cellDates is off.
+ *
+ * Do not rely on SheetJS `cellDates: true` Date objects: in Electron/Chrome
+ * (V8) timezones such as Asia/Kolkata, historical sub-minute offsets make
+ * Excel midnights land on 23:59:50 of the previous day, so DOB shows one day early.
  */
 
 const EXCEL_SERIAL_MIN = 1;
@@ -53,16 +57,31 @@ function partsFromDate(d) {
   };
 }
 
+/**
+ * Calendar Y-M-D from a JS Date.
+ * SheetJS/V8 may emit Excel dates as 23:59:50 local on the previous day;
+ * nudge those forward so the displayed DOB matches Excel.
+ */
+function partsFromJsDate(d) {
+  let use = d;
+  const hours = d.getHours();
+  const minutes = d.getMinutes();
+  const seconds = d.getSeconds();
+  if (hours === 23 && minutes === 59 && seconds >= 1) {
+    use = new Date(d.getTime() + 60 * 1000);
+  }
+  return {
+    dd: pad2(use.getDate()),
+    mm: pad2(use.getMonth() + 1),
+    yyyy: String(use.getFullYear()),
+    fromSerial: false,
+  };
+}
+
 function partsFromInput(input) {
   if (input == null || input === "") return null;
   if (input instanceof Date && !Number.isNaN(input.getTime())) {
-    // Local date parts for real JS Date objects from forms / cellDates
-    return {
-      dd: pad2(input.getDate()),
-      mm: pad2(input.getMonth() + 1),
-      yyyy: String(input.getFullYear()),
-      fromSerial: false,
-    };
+    return partsFromJsDate(input);
   }
   if (isExcelDateSerial(input)) {
     const d = excelSerialToDate(input);
